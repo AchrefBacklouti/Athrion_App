@@ -5,6 +5,7 @@ import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/main_app/workout/start_train.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/data/workout_progress_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 
 class PlayPlanPage extends StatefulWidget {
   final WorkoutPlan plan;
@@ -19,7 +20,7 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
   late final PageController _pageController;
   int _currentDay = 0;
 
-  // dayIndex -> exerciseName -> {reps, kg}
+  // dayIndex -> exerciseName -> {reps, kg, set1_reps, set1_kg, set1_rpe, ...}
   final Map<int, Map<String, Map<String, String>>> _exerciseInputs = {};
 
   late final List<Map<String, dynamic>> _resolvedDays;
@@ -109,28 +110,6 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
     );
   }
 
-  String _getInputValue(
-    int dayIndex,
-    String exerciseName,
-    String field,
-    String fallback,
-  ) {
-    final value = _exerciseInputs[dayIndex]?[exerciseName]?[field];
-    if (value == null || value.trim().isEmpty) return fallback;
-    return value;
-  }
-
-  void _setInputValue(
-    int dayIndex,
-    String exerciseName,
-    String field,
-    String value,
-  ) {
-    final dayMap = _exerciseInputs.putIfAbsent(dayIndex, () => {});
-    final exerciseMap = dayMap.putIfAbsent(exerciseName, () => {});
-    exerciseMap[field] = value;
-  }
-
   void _loadSavedProgress() {
     final saved = WorkoutProgressService.getPlanProgress(_planProgressKey);
     if (saved.isEmpty) return;
@@ -151,50 +130,6 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
       );
     } catch (error) {
       debugPrint('Failed to save workout progress: $error');
-    }
-  }
-
-  Future<void> _editExerciseWeight(
-    int dayIndex,
-    String exerciseName,
-    String currentValue,
-  ) async {
-    final currentReps = _getInputValue(dayIndex, exerciseName, 'reps', '1');
-
-    final updated = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (dialogContext) {
-        return _WorkoutEditDialog(
-          initialKg: currentValue.isEmpty ? '1' : currentValue,
-          initialReps: currentReps.isEmpty ? '1' : currentReps,
-        );
-      },
-    );
-    if (!mounted || updated == null) return;
-
-    final kgValue = updated['kg']?.trim();
-    final repsValue = updated['reps']?.trim();
-
-    setState(() {
-      _setInputValue(
-        dayIndex,
-        exerciseName,
-        'kg',
-        (kgValue == null || kgValue.isEmpty) ? '1' : kgValue,
-      );
-      _setInputValue(
-        dayIndex,
-        exerciseName,
-        'reps',
-        (repsValue == null || repsValue.isEmpty) ? '1' : repsValue,
-      );
-    });
-
-    if (!mounted) return;
-    try {
-      await _persistProgress();
-    } catch (_) {
-      // Persistence failures are non-fatal; the UI state is already updated.
     }
   }
 
@@ -232,31 +167,57 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
     if (!mounted || result == null) return;
 
     final shouldSave = result['save'] == true;
-    if (!shouldSave) return;
-
     final incoming = result['inputs'];
-    if (incoming is! Map) return;
-
     final normalized = <String, Map<String, String>>{};
-    for (final entry in incoming.entries) {
-      if (entry.value is! Map) continue;
+    if (incoming is Map) {
+      for (final entry in incoming.entries) {
+        if (entry.value is! Map) continue;
 
-      final fields = Map<String, dynamic>.from(entry.value as Map);
-      normalized[entry.key.toString()] = {
-        'reps': fields['reps']?.toString().trim().isNotEmpty == true
-            ? fields['reps'].toString()
-            : '1',
-        'kg': fields['kg']?.toString().trim().isNotEmpty == true
-            ? fields['kg'].toString()
-            : '1',
-      };
+        final fields = Map<String, dynamic>.from(entry.value as Map);
+        final normalizedFields = <String, String>{
+          for (final field in fields.entries)
+            field.key.toString(): field.value?.toString() ?? '',
+          'reps': fields['reps']?.toString().trim().isNotEmpty == true
+              ? fields['reps'].toString()
+              : '1',
+          'kg': fields['kg']?.toString().trim().isNotEmpty == true
+              ? fields['kg'].toString()
+              : '1',
+        };
+        normalized[entry.key.toString()] = normalizedFields;
+      }
+    } else {
+      normalized.addAll(currentDayInputs);
     }
+
+    if (result['currentExercise'] is num && result['completed'] != true) {
+      normalized['__meta__'] = {
+        'currentExercise': (result['currentExercise'] as num)
+            .toInt()
+            .toString(),
+      };
+    } else {
+      normalized.remove('__meta__');
+    }
+
+    if (result['completed'] == true) {
+      final trackingInputs = Map<String, Map<String, String>>.from(normalized)
+        ..remove('__meta__');
+      await DailyTrackingService.recordWorkout(
+        planTitle: widget.plan.title,
+        dayName: dayName,
+        durationSeconds: (result['durationSeconds'] as num?)?.toInt() ?? 0,
+        inputs: trackingInputs,
+      );
+    }
+    if (!shouldSave) return;
 
     setState(() {
       _exerciseInputs[dayIndex] = normalized;
     });
     await _persistProgress();
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Training changes updated.'),
@@ -342,7 +303,11 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
               child: ElevatedButton.icon(
                 onPressed: () => _startTrainingForDay(_currentDay),
                 icon: const Icon(Icons.play_circle_fill_rounded),
-                label: const Text('Start Training Mode'),
+                label: Text(
+                  _hasSavedTrainingProgress(_currentDay)
+                      ? 'Continue Training'
+                      : 'Start Training Mode',
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: palette.accent,
                   foregroundColor: palette.background,
@@ -375,23 +340,10 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
                       final exercise = exercises[exerciseIndex];
                       final exerciseName =
                           (exercise['name']?.toString() ?? 'Exercise').trim();
-                      final suggestedReps = exercise['reps']?.toString() ?? '';
-                      final currentKg = _getInputValue(
-                        dayIndex,
-                        exerciseName,
-                        'kg',
-                        '',
-                      );
-                      final currentReps = _getInputValue(
-                        dayIndex,
-                        exerciseName,
-                        'reps',
-                        suggestedReps,
-                      );
-                      final weightLabel = currentKg.isEmpty
-                          ? 'Last: -'
-                          : 'Last: $currentKg kg';
-
+                      final prescribedSets =
+                          exercise['sets']?.toString() ?? '-';
+                      final prescribedReps =
+                          exercise['reps']?.toString() ?? '-';
                       return Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -424,52 +376,16 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                InkWell(
-                                  onTap: () => _editExerciseWeight(
-                                    dayIndex,
-                                    exerciseName,
-                                    currentKg,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.surfaceRaised,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: palette.border),
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        Text(
-                                          weightLabel,
-                                          style: TextStyle(
-                                            color: palette.textSecondary,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          currentReps.isEmpty
-                                              ? 'Reps: -'
-                                              : 'Reps: $currentReps',
-                                          style: TextStyle(
-                                            color: palette.textMuted,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
                               ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '$prescribedSets sets x $prescribedReps reps',
+                              style: TextStyle(
+                                color: palette.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
@@ -484,116 +400,10 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
       ),
     );
   }
-}
 
-class _WorkoutEditDialog extends StatefulWidget {
-  final String initialKg;
-  final String initialReps;
-
-  const _WorkoutEditDialog({
-    required this.initialKg,
-    required this.initialReps,
-  });
-
-  @override
-  State<_WorkoutEditDialog> createState() => _WorkoutEditDialogState();
-}
-
-class _WorkoutEditDialogState extends State<_WorkoutEditDialog> {
-  late final TextEditingController _kgController;
-  late final TextEditingController _repsController;
-
-  @override
-  void initState() {
-    super.initState();
-    _kgController = TextEditingController(text: widget.initialKg);
-    _repsController = TextEditingController(text: widget.initialReps);
-  }
-
-  @override
-  void dispose() {
-    _kgController.dispose();
-    _repsController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette =
-        theme.extension<CorelyColors>() ??
-        (theme.brightness == Brightness.dark
-            ? AppTheme.darkColors
-            : AppTheme.lightColors);
-
-    return AlertDialog(
-      backgroundColor: palette.surface,
-      title: Text(
-        'Update Weight and Reps',
-        style: TextStyle(color: palette.textPrimary),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _kgController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: TextStyle(color: palette.textPrimary),
-            decoration: InputDecoration(
-              labelText: 'KG',
-              labelStyle: TextStyle(color: palette.textSecondary),
-              hintText: 'e.g. 1',
-              hintStyle: TextStyle(color: palette.textMuted),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: palette.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: palette.accent),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _repsController,
-            keyboardType: TextInputType.number,
-            style: TextStyle(color: palette.textPrimary),
-            decoration: InputDecoration(
-              labelText: 'Reps',
-              labelStyle: TextStyle(color: palette.textSecondary),
-              hintText: 'e.g. 1',
-              hintStyle: TextStyle(color: palette.textMuted),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: palette.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: palette.accent),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.pop(context, {
-            'kg': _kgController.text,
-            'reps': _repsController.text,
-          }),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: palette.accent,
-            foregroundColor: palette.background,
-          ),
-          child: const Text('Save'),
-        ),
-      ],
-    );
+  bool _hasSavedTrainingProgress(int dayIndex) {
+    final meta = _exerciseInputs[dayIndex]?['__meta__'];
+    return meta?['currentExercise'] != null;
   }
 }
 

@@ -12,6 +12,7 @@ import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
 import 'package:main_build/data/workout_progress_service.dart';
 import 'package:main_build/data/supabase_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ void main() async {
   await LocalPlanService.init();
   await ExerciseCacheService.init();
   await WorkoutProgressService.init();
+  await DailyTrackingService.init();
   runApp(CorelyApp());
 }
 

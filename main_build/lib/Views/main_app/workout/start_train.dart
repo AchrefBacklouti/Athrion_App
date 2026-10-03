@@ -38,7 +38,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
   Timer? _sessionTimer;
   int _repIdSeed = 0;
 
-  // exerciseName -> {reps, kg}
+  // exerciseName -> aggregate values plus set1/set2/set3 values
   late final Map<String, Map<String, String>> _inputs;
 
   // exerciseIndex -> list of reps for that exercise
@@ -49,11 +49,16 @@ class _StartTrainPageState extends State<StartTrainPage> {
     super.initState();
     _inputs = {
       for (final entry in widget.initialInputs.entries)
-        entry.key: {
-          'reps': entry.value['reps'] ?? '',
-          'kg': entry.value['kg'] ?? '',
-        },
+        entry.key: Map<String, String>.from(entry.value),
     };
+    final savedExercise = int.tryParse(
+      _inputs['__meta__']?['currentExercise'] ?? '',
+    );
+    if (savedExercise != null &&
+        savedExercise >= 0 &&
+        savedExercise < widget.exercises.length) {
+      _currentExercise = savedExercise;
+    }
     _initializeRepLines();
     _startSessionTimer();
     _syncControllersForCurrentExercise();
@@ -121,14 +126,29 @@ class _StartTrainPageState extends State<StartTrainPage> {
       final savedReps = _inputs[name]?['reps'] ?? '';
       final savedKg = _inputs[name]?['kg'] ?? '';
       final fallbackReps = exercise['reps']?.toString() ?? '8';
-      final count = _parseRepCount(
-        savedReps.isNotEmpty ? savedReps : fallbackReps,
-      );
-      final defaultKg = (savedKg.isNotEmpty ? savedKg : '10').trim();
+      final defaultReps = _parseRepCount(fallbackReps).toString();
+      final defaultKg = (savedKg.isNotEmpty ? savedKg : '').trim();
+      final setCount = int.tryParse(exercise['sets']?.toString() ?? '') ?? 3;
 
       _repLinesByExercise[i] = List.generate(
-        count,
-        (_) => _RepLine(id: _repIdSeed++, checked: false, kg: defaultKg),
+        setCount.clamp(1, 20),
+        (setIndex) => _RepLine(
+          id: _repIdSeed++,
+          checked:
+              _inputs[name]?['set${setIndex + 1}_checked']?.toLowerCase() ==
+              'true',
+          reps:
+              _inputs[name]?['set${setIndex + 1}_reps']?.trim().isNotEmpty ==
+                  true
+              ? _inputs[name]!['set${setIndex + 1}_reps']!.trim()
+              : (setIndex == 0 && savedReps.trim().isNotEmpty
+                    ? _parseRepCount(savedReps).toString()
+                    : defaultReps),
+          kg: _inputs[name]?['set${setIndex + 1}_kg'] ?? defaultKg,
+          rpe:
+              int.tryParse(_inputs[name]?['set${setIndex + 1}_rpe'] ?? '1') ??
+              1,
+        ),
       );
     }
   }
@@ -136,7 +156,9 @@ class _StartTrainPageState extends State<StartTrainPage> {
   List<_RepLine> _currentRepLines() {
     return _repLinesByExercise.putIfAbsent(
       _currentExercise,
-      () => [_RepLine(id: _repIdSeed++, checked: false, kg: '10')],
+      () => [
+        _RepLine(id: _repIdSeed++, checked: false, reps: '8', kg: '', rpe: 1),
+      ],
     );
   }
 
@@ -146,9 +168,19 @@ class _StartTrainPageState extends State<StartTrainPage> {
 
   void _saveCurrentExerciseInputs() {
     final lines = _currentRepLines();
-    final defaultKg = lines.isNotEmpty ? lines.first.kg : '10';
-
-    _inputs[_exerciseName] = {'reps': lines.length.toString(), 'kg': defaultKg};
+    final fields = <String, String>{
+      'reps': lines.isNotEmpty ? lines.first.reps : '',
+      'kg': lines.isNotEmpty ? lines.first.kg : '',
+    };
+    for (var i = 0; i < lines.length; i++) {
+      fields.addAll({
+        'set${i + 1}_reps': lines[i].reps,
+        'set${i + 1}_kg': lines[i].kg,
+        'set${i + 1}_rpe': lines[i].rpe.toString(),
+        'set${i + 1}_checked': lines[i].checked.toString(),
+      });
+    }
+    _inputs[_exerciseName] = fields;
   }
 
   String _formatTimer(int totalSeconds) {
@@ -172,21 +204,6 @@ class _StartTrainPageState extends State<StartTrainPage> {
   }
 
   int get _currentTarget => _currentRepLines().length;
-  int get _currentCompleted =>
-      _currentRepLines().where((line) => line.checked).length;
-  bool get _isCurrentExerciseDone =>
-      _currentTarget > 0 && _currentRepLines().every((line) => line.checked);
-
-  void _checkNextRep() {
-    _saveCurrentExerciseInputs();
-    final lines = _currentRepLines();
-    final nextIndex = lines.indexWhere((line) => !line.checked);
-    if (nextIndex == -1) return;
-
-    setState(() {
-      lines[nextIndex] = lines[nextIndex].copyWith(checked: true);
-    });
-  }
 
   void _toggleRepCheck(int index, bool checked) {
     final lines = _currentRepLines();
@@ -195,24 +212,23 @@ class _StartTrainPageState extends State<StartTrainPage> {
     setState(() {
       lines[index] = lines[index].copyWith(checked: checked);
     });
-  }
-
-  void _addRepLine() {
-    final lines = _currentRepLines();
-    final kg = lines.isNotEmpty ? lines.first.kg : '10';
-
-    setState(() {
-      lines.add(_RepLine(id: _repIdSeed++, checked: false, kg: kg));
-    });
     _saveCurrentExerciseInputs();
   }
 
-  void _removeRepLine(int index) {
+  void _addSet() {
     final lines = _currentRepLines();
-    if (lines.length <= 1 || index < 0 || index >= lines.length) return;
+    final template = lines.isNotEmpty ? lines.last : null;
 
     setState(() {
-      lines.removeAt(index);
+      lines.add(
+        _RepLine(
+          id: _repIdSeed++,
+          checked: false,
+          reps: template?.reps ?? '8',
+          kg: template?.kg ?? '',
+          rpe: 1,
+        ),
+      );
     });
     _saveCurrentExerciseInputs();
   }
@@ -634,10 +650,12 @@ class _StartTrainPageState extends State<StartTrainPage> {
     }
 
     if (decision == 'save') {
+      _saveCurrentExerciseInputs();
       Navigator.pop(context, {
         'save': true,
         'completed': completed,
         'inputs': _inputs,
+        'currentExercise': _currentExercise,
         'durationSeconds': _sessionSeconds,
       });
     } else {
@@ -788,6 +806,23 @@ class _StartTrainPageState extends State<StartTrainPage> {
                 ),
               ),
               const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 34),
+                    Expanded(child: _WorkoutColumnLabel('Reps')),
+                    const SizedBox(width: 8),
+                    Expanded(child: _WorkoutColumnLabel('Weight')),
+                    const SizedBox(width: 8),
+                    const SizedBox(
+                      width: 76,
+                      child: _WorkoutColumnLabel('RPE'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
               Expanded(
                 child: ListView.separated(
                   itemCount: _currentTarget,
@@ -796,9 +831,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
                     final repLine = _currentRepLines()[repIndex];
                     return Dismissible(
                       key: ValueKey('rep-$_currentExercise-${repLine.id}'),
-                      direction: DismissDirection.endToStart,
-                      confirmDismiss: (_) async => _currentTarget > 1,
-                      onDismissed: (_) => _removeRepLine(repIndex),
+                      direction: DismissDirection.none,
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.only(right: 14),
@@ -854,7 +887,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
                             ),
                             const SizedBox(width: 10),
                             Text(
-                              'Rep ${repIndex + 1}',
+                              'Set ${repIndex + 1}',
                               style: TextStyle(
                                 color: palette.textPrimary,
                                 fontSize: 14,
@@ -863,41 +896,63 @@ class _StartTrainPageState extends State<StartTrainPage> {
                                     : FontWeight.w700,
                               ),
                             ),
-                            const Spacer(),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minWidth: 86,
-                                maxWidth: 118,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _InlineWorkoutField(
+                                key: ValueKey(
+                                  'reps-$_currentExercise-${repLine.id}',
+                                ),
+                                initialValue: repLine.reps,
+                                suffix: 'REPS',
+                                decimal: false,
+                                onChanged: (value) {
+                                  final lines = _currentRepLines();
+                                  if (repIndex >= lines.length) return;
+                                  setState(() {
+                                    lines[repIndex] = lines[repIndex].copyWith(
+                                      reps: value,
+                                    );
+                                  });
+                                  _saveCurrentExerciseInputs();
+                                },
                               ),
-                              child: _InlineKgField(
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _InlineWorkoutField(
                                 key: ValueKey(
                                   'kg-$_currentExercise-${repLine.id}',
                                 ),
                                 initialValue: repLine.kg,
+                                suffix: 'KG',
+                                decimal: true,
                                 onChanged: (value) {
                                   final lines = _currentRepLines();
                                   if (repIndex < 0 ||
                                       repIndex >= lines.length) {
                                     return;
                                   }
-                                  final nextKg = value.isEmpty
-                                      ? lines[repIndex].kg
-                                      : value;
                                   setState(() {
-                                    if (repIndex == 0) {
-                                      for (var i = 0; i < lines.length; i++) {
-                                        lines[i] = lines[i].copyWith(
-                                          kg: nextKg,
-                                        );
-                                      }
-                                    } else {
-                                      lines[repIndex] = lines[repIndex]
-                                          .copyWith(kg: nextKg);
-                                    }
+                                    lines[repIndex] = lines[repIndex].copyWith(
+                                      kg: value,
+                                    );
                                   });
                                   _saveCurrentExerciseInputs();
                                 },
                               ),
+                            ),
+                            const SizedBox(width: 8),
+                            _WorkoutRpeDropdown(
+                              value: repLine.rpe,
+                              onChanged: (value) {
+                                final lines = _currentRepLines();
+                                setState(() {
+                                  lines[repIndex] = lines[repIndex].copyWith(
+                                    rpe: value,
+                                  );
+                                });
+                                _saveCurrentExerciseInputs();
+                              },
                             ),
                           ],
                         ),
@@ -907,17 +962,18 @@ class _StartTrainPageState extends State<StartTrainPage> {
                 ),
               ),
               const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Center(
                 child: TextButton.icon(
-                  onPressed: _addRepLine,
+                  onPressed: _addSet,
                   icon: Icon(Icons.add_circle_outline, color: palette.accent),
                   label: Text(
-                    '+ Add Rep',
+                    'Add Set',
                     style: TextStyle(color: palette.accent),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               Row(
                 children: [
                   Expanded(
@@ -934,22 +990,16 @@ class _StartTrainPageState extends State<StartTrainPage> {
                   Expanded(
                     child: _BottomActionButton(
                       onPressed: () async {
-                        if (_isCurrentExerciseDone) {
+                        if (_currentExercise == total - 1) {
                           await _completeCurrentExercise();
                         } else {
-                          _checkNextRep();
+                          _goToExercise(_currentExercise + 1);
                         }
                       },
-                      icon: !_isCurrentExerciseDone
-                          ? Icons.check
-                          : _currentExercise == total - 1
+                      icon: _currentExercise == total - 1
                           ? Icons.task_alt
                           : Icons.chevron_right,
-                      label: !_isCurrentExerciseDone
-                          ? 'Check ${_currentCompleted + 1}/$_currentTarget'
-                          : _currentExercise == total - 1
-                          ? 'Done'
-                          : 'Next',
+                      label: _currentExercise == total - 1 ? 'Done' : 'Next',
                       highlighted: true,
                     ),
                   ),
@@ -966,15 +1016,25 @@ class _StartTrainPageState extends State<StartTrainPage> {
 class _RepLine {
   final int id;
   final bool checked;
+  final String reps;
   final String kg;
+  final int rpe;
 
-  const _RepLine({required this.id, required this.checked, required this.kg});
+  const _RepLine({
+    required this.id,
+    required this.checked,
+    required this.reps,
+    required this.kg,
+    required this.rpe,
+  });
 
-  _RepLine copyWith({bool? checked, String? kg}) {
+  _RepLine copyWith({bool? checked, String? reps, String? kg, int? rpe}) {
     return _RepLine(
       id: id,
       checked: checked ?? this.checked,
+      reps: reps ?? this.reps,
       kg: kg ?? this.kg,
+      rpe: rpe ?? this.rpe,
     );
   }
 }
@@ -1264,21 +1324,81 @@ class _TrainInput extends StatelessWidget {
   }
 }
 
-class _InlineKgField extends StatefulWidget {
+class _WorkoutColumnLabel extends StatelessWidget {
+  final String label;
+
+  const _WorkoutColumnLabel(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: TextStyle(
+        color: _workoutPalette(context).textMuted,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+class _WorkoutRpeDropdown extends StatelessWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  const _WorkoutRpeDropdown({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _workoutPalette(context);
+    return Container(
+      width: 76,
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: palette.inputFill,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.border),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: value.clamp(1, 10).toInt(),
+          isExpanded: true,
+          dropdownColor: palette.surface,
+          style: TextStyle(color: palette.textPrimary, fontSize: 13),
+          items: List.generate(
+            10,
+            (index) =>
+                DropdownMenuItem(value: index + 1, child: Text('${index + 1}')),
+          ),
+          onChanged: (next) {
+            if (next != null) onChanged(next);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineWorkoutField extends StatefulWidget {
   final String initialValue;
+  final String suffix;
+  final bool decimal;
   final ValueChanged<String> onChanged;
 
-  const _InlineKgField({
+  const _InlineWorkoutField({
     super.key,
     required this.initialValue,
+    required this.suffix,
+    required this.decimal,
     required this.onChanged,
   });
 
   @override
-  State<_InlineKgField> createState() => _InlineKgFieldState();
+  State<_InlineWorkoutField> createState() => _InlineWorkoutFieldState();
 }
 
-class _InlineKgFieldState extends State<_InlineKgField> {
+class _InlineWorkoutFieldState extends State<_InlineWorkoutField> {
   late final TextEditingController _controller;
 
   @override
@@ -1288,7 +1408,7 @@ class _InlineKgFieldState extends State<_InlineKgField> {
   }
 
   @override
-  void didUpdateWidget(covariant _InlineKgField oldWidget) {
+  void didUpdateWidget(covariant _InlineWorkoutField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialValue != widget.initialValue &&
         _controller.text != widget.initialValue) {
@@ -1307,7 +1427,7 @@ class _InlineKgFieldState extends State<_InlineKgField> {
     final palette = _workoutPalette(context);
     return TextField(
       controller: _controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(decimal: widget.decimal),
       onChanged: (value) => widget.onChanged(value.trim()),
       textAlign: TextAlign.center,
       style: TextStyle(
@@ -1317,9 +1437,9 @@ class _InlineKgFieldState extends State<_InlineKgField> {
       ),
       decoration: InputDecoration(
         isDense: true,
-        hintText: 'KG',
+        hintText: widget.suffix,
         hintStyle: TextStyle(color: palette.textMuted, fontSize: 12),
-        suffixText: 'KG',
+        suffixText: widget.suffix,
         suffixStyle: TextStyle(color: palette.textMuted, fontSize: 11),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         filled: true,

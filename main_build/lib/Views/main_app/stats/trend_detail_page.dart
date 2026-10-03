@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/data/supabase_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 
 // ─────────────────────────────────────────────
 // Scope enum
@@ -142,11 +143,50 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       return;
     }
 
-    // For non-bodyweight metrics we do not have synthetic/demo data.
-    // Attempt to load any stored data in the future; for now show empty.
-    setState(() {
-      _data = [];
-    });
+    if (widget.title == 'Strength') {
+      final days = switch (_scope) {
+        GraphScope.month => 30,
+        GraphScope.threeMonths => 90,
+        GraphScope.sixMonths => 180,
+        GraphScope.year => 365,
+      };
+      final workoutDays = DailyTrackingService.getWorkoutDays(days: days);
+      final points = <TrendDataPoint>[];
+      for (final day in workoutDays) {
+        if (_exerciseKey == 'Bench') {
+          final benchOneRepMax = (day['benchOneRepMax'] as num?)?.toDouble();
+          if (benchOneRepMax != null && benchOneRepMax > 0) {
+            points.add(
+              TrendDataPoint(
+                date: day['date'] as DateTime,
+                value: benchOneRepMax,
+              ),
+            );
+          }
+          continue;
+        }
+        var value = 0.0;
+        final sessions = (day['sessions'] as List?) ?? const [];
+        for (final rawSession in sessions) {
+          if (rawSession is! Map) continue;
+          final session = Map<String, dynamic>.from(rawSession);
+          final exercises = (session['exercises'] as List?) ?? const [];
+          for (final rawExercise in exercises) {
+            if (rawExercise is! Map) continue;
+            final exercise = Map<String, dynamic>.from(rawExercise);
+            final name = exercise['name']?.toString().toLowerCase() ?? '';
+            if (_exerciseKey == 'Overall' ||
+                name.contains(_exerciseKey.toLowerCase())) {
+              value += (exercise['volume'] as num?)?.toDouble() ?? 0.0;
+            }
+          }
+        }
+        points.add(TrendDataPoint(date: day['date'] as DateTime, value: value));
+      }
+      setState(() => _data = points);
+    } else {
+      setState(() => _data = []);
+    }
     _animCtrl.forward(from: 0);
   }
 

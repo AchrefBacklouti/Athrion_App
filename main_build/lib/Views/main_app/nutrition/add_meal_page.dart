@@ -267,13 +267,15 @@ class _AddMealPageState extends State<AddMealPage>
     );
   }
 
-  void _openDetail(FoodItem food) {
-    Navigator.push(
+  Future<void> _openDetail(FoodItem food) async {
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => FoodDetailPage(food: food, mealType: _mealType),
       ),
     );
+    if (!mounted || result == null) return;
+    Navigator.pop(context, result);
   }
 
   @override

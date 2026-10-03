@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'add_meal_page.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/Models/food_item_model.dart';
 
 class NutritionPageContent extends StatefulWidget {
   const NutritionPageContent({super.key});
@@ -10,7 +12,36 @@ class NutritionPageContent extends StatefulWidget {
 
 class _NutritionPageContentState extends State<NutritionPageContent> {
   double _waterMl = 0;
+  double _todayCalories = 0;
   static const double _goalMl = 3000;
+
+  @override
+  void initState() {
+    super.initState();
+    _todayCalories = DailyTrackingService.getTodayCalories();
+  }
+
+  Future<void> _addMeal() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddMealPage()),
+    );
+    if (!mounted || result == null) return;
+    final food = result['food'];
+    final servings = (result['servings'] as num?)?.toDouble() ?? 1.0;
+    final days = (result['days'] as List?)?.whereType<DateTime>() ?? const [];
+    for (final day in days.isEmpty ? [DateTime.now()] : days) {
+      final total = await DailyTrackingService.addCalories(
+        calories: (food is FoodItem ? food.calories : 0) * servings,
+        date: day,
+      );
+      if (_sameDate(day, DateTime.now())) _todayCalories = total;
+    }
+    if (mounted) setState(() {});
+  }
+
+  bool _sameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   void _addWater(double ml) {
     setState(() => _waterMl = (_waterMl + ml).clamp(0, _goalMl));
@@ -125,8 +156,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AddMealPage())),
+                onPressed: _addMeal,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.white.withOpacity(0.1),
                   foregroundColor: Colors.orange,
@@ -155,8 +185,13 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
     return Column(
       children: [
         Row(
-          children: const [
-            Expanded(child: _StatCard(title: "Daily Calories", value: "2,450")),
+          children: [
+            Expanded(
+              child: _StatCard(
+                title: "Daily Calories",
+                value: _todayCalories.toStringAsFixed(0),
+              ),
+            ),
             SizedBox(width: 16),
             Expanded(child: _StatCard(title: "Protein Goal", value: "145g")),
           ],

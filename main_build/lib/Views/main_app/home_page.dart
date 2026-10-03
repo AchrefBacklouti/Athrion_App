@@ -4,6 +4,7 @@ import 'package:main_build/Views/main_app/ai_chat_page.dart';
 import 'package:main_build/Views/main_app/chat_history_page.dart';
 import 'package:main_build/Views/main_app/home/home_page_content.dart';
 import 'package:main_build/data/chat_session_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/Views/main_app/nutrition/nutrition_page_content.dart';
 import 'package:main_build/Views/main_app/settings_page.dart';
 import 'package:main_build/Views/main_app/stats/stats_page_content.dart';
@@ -38,6 +39,7 @@ class MainShellPage extends StatefulWidget {
 
 class _MainShellPageState extends State<MainShellPage> {
   int _index = 0;
+  int _dayVersion = 0;
   bool _hasUnreadAiMessage = true;
   late final PageController _pageCtrl;
 
@@ -107,6 +109,22 @@ class _MainShellPageState extends State<MainShellPage> {
     );
   }
 
+  Future<void> _advanceTrackingDay() async {
+    final nextDate = await DailyTrackingService.advanceToNextDay();
+    if (!mounted) return;
+    setState(() => _dayVersion++);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Tracking date advanced to ${nextDate.year}-'
+          '${nextDate.month.toString().padLeft(2, '0')}-'
+          '${nextDate.day.toString().padLeft(2, '0')}.',
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -121,6 +139,7 @@ class _MainShellPageState extends State<MainShellPage> {
                 const _TopBar(),
                 Expanded(
                   child: PageView(
+                    key: ValueKey(_dayVersion),
                     controller: _pageCtrl,
                     onPageChanged: (i) => setState(() => _index = i),
                     children: [
@@ -133,9 +152,23 @@ class _MainShellPageState extends State<MainShellPage> {
                 ),
               ],
             ),
-            _DraggableChatBubble(
-              hasUnread: _hasUnreadAiMessage,
-              onTap: _openAiChat,
+            Positioned.fill(
+              child: _DraggableChatBubble(
+                hasUnread: _hasUnreadAiMessage,
+                onTap: _openAiChat,
+              ),
+            ),
+            Positioned(
+              right: 14,
+              bottom: 164,
+              child: FloatingActionButton.small(
+                heroTag: 'advance-tracking-day',
+                tooltip: 'Advance tracking date',
+                backgroundColor: context.colors.accent,
+                foregroundColor: context.colors.background,
+                onPressed: _advanceTrackingDay,
+                child: const Icon(Icons.skip_next_rounded),
+              ),
             ),
           ],
         ),
