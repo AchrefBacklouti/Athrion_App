@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:main_build/Controllers/user_provider.dart';
 import 'package:main_build/data/supabase_service.dart';
-import 'package:main_build/Views/SharedWidgets/toggle-Unit.dart';
+import 'package:main_build/Views/SharedWidgets/toggle_unit.dart';
 import 'package:main_build/Theme/theme_scope.dart';
 import 'athlete_page.dart';
 import 'trend_detail_page.dart';

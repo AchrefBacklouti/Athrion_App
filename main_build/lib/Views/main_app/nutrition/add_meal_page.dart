@@ -244,9 +244,9 @@ class _AddMealPageState extends State<AddMealPage>
               _search(result.recognizedWords);
             }
           },
-          listenFor: const Duration(seconds: 30),
-          pauseFor: const Duration(seconds: 3),
           listenOptions: SpeechListenOptions(
+            listenFor: const Duration(seconds: 30),
+            pauseFor: const Duration(seconds: 3),
             partialResults: true,
             cancelOnError: true,
           ),
@@ -291,7 +291,7 @@ class _AddMealPageState extends State<AddMealPage>
           _buildMealScroller(),
           _buildSearchBar(),
           _buildTabBar(),
-          Divider(height: 1, color: Colors.white.withOpacity(0.06)),
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.06)),
           Expanded(child: _buildResults()),
         ],
       ),
@@ -328,9 +328,9 @@ class _AddMealPageState extends State<AddMealPage>
             margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.15),
+              color: Colors.blue.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue.withOpacity(0.4)),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.4)),
             ),
             child: const Icon(Icons.check, color: Colors.blue, size: 20),
           ),
@@ -362,12 +362,12 @@ class _AddMealPageState extends State<AddMealPage>
                 color: sel ? Colors.blue : const Color(0xFF1C2130),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: sel ? Colors.blue : Colors.white.withOpacity(0.08),
+                  color: sel ? Colors.blue : Colors.white.withValues(alpha: 0.08),
                 ),
                 boxShadow: sel
                     ? [
                         BoxShadow(
-                          color: Colors.blue.withOpacity(0.28),
+                          color: Colors.blue.withValues(alpha: 0.28),
                           blurRadius: 10,
                           offset: const Offset(0, 3),
                         ),
@@ -419,8 +419,8 @@ class _AddMealPageState extends State<AddMealPage>
                 hintText: _isListening ? 'Listening...' : 'Search for food...',
                 hintStyle: TextStyle(
                   color: _isListening
-                      ? Colors.blue.withOpacity(0.7)
-                      : Colors.white.withOpacity(0.35),
+                      ? Colors.blue.withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.35),
                   fontSize: 15,
                 ),
                 prefixIcon: const Icon(
@@ -432,7 +432,7 @@ class _AddMealPageState extends State<AddMealPage>
                     ? IconButton(
                         icon: Icon(
                           Icons.close,
-                          color: Colors.white.withOpacity(0.4),
+                          color: Colors.white.withValues(alpha: 0.4),
                           size: 18,
                         ),
                         onPressed: () {
@@ -490,18 +490,18 @@ class _AddMealPageState extends State<AddMealPage>
           height: 46,
           decoration: BoxDecoration(
             color: active
-                ? Colors.blue.withOpacity(0.15)
+                ? Colors.blue.withValues(alpha: 0.15)
                 : const Color(0xFF1C2130),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: active
-                  ? Colors.blue.withOpacity(0.5)
-                  : Colors.white.withOpacity(0.08),
+                  ? Colors.blue.withValues(alpha: 0.5)
+                  : Colors.white.withValues(alpha: 0.08),
             ),
             boxShadow: active
                 ? [
                     BoxShadow(
-                      color: Colors.blue.withOpacity(0.3),
+                      color: Colors.blue.withValues(alpha: 0.3),
                       blurRadius: 10,
                       spreadRadius: 1,
                     ),

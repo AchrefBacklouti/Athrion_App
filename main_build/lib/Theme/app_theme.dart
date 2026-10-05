@@ -384,7 +384,7 @@ class AppTheme {
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? accent.withOpacity(0.4)
+              ? accent.withValues(alpha: 0.4)
               : c.border,
         ),
       ),

@@ -6,6 +6,24 @@ class DailyTrackingService {
   static const String _metaBoxName = 'daily_tracking_meta';
   static const String _dayOffsetKey = 'day_offset';
 
+  // ── 1RM configuration ──────────────────────────────────────────
+  // lift key -> { exercise name (lowercase) : ratio to the main lift }
+  static const Map<String, Map<String, double>> _liftVariants = {
+    'bench': {'bench press': 1.0},
+    'squat': {'squat': 1.0, 'back squat': 1.0},
+    'deadlift': {
+      'deadlift': 1.0,
+      'conventional deadlift': 1.0,
+      'barbell deadlift': 1.0,
+      'sumo deadlift': 1.0,
+    },
+  };
+
+  static const double _maxEffectiveReps = 10; // above this: unreliable
+  static const double _maxRir = 4; // RIR beyond this is a guess
+  static const double _defaultRpe = 10; // missing RPE -> conservative
+  static const int _maxSets = 50;
+
   static Future<void> init() async {
     await Hive.openBox<dynamic>(_calorieBoxName);
     await Hive.openBox<Map>(_workoutBoxName);

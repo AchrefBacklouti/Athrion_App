@@ -158,11 +158,11 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
               child: ElevatedButton.icon(
                 onPressed: _addMeal,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white.withOpacity(0.1),
+                  backgroundColor: Colors.white.withValues(alpha: 0.1),
                   foregroundColor: Colors.orange,
                   elevation: 0,
                   side: BorderSide(
-                      color: Colors.orange.withOpacity(0.5), width: 1.5),
+                      color: Colors.orange.withValues(alpha: 0.5), width: 1.5),
                   padding: const EdgeInsets.symmetric(
                       horizontal: 28, vertical: 18),
                   shape: RoundedRectangleBorder(

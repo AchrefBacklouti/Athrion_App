@@ -518,8 +518,9 @@ class _AiChatPageState extends State<AiChatPage> {
     );
     buf.writeln('Title: ${plan.title}');
     buf.writeln('Duration: ${plan.duration}');
-    if (plan.description != null)
+    if (plan.description != null) {
       buf.writeln('Description: ${plan.description}');
+    }
     if (plan.days != null) {
       for (final d in plan.days!) {
         buf.writeln('${d.label}: ${d.exercises.join(", ")}');

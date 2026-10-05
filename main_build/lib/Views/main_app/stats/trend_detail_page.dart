@@ -153,14 +153,15 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       final workoutDays = DailyTrackingService.getWorkoutDays(days: days);
       final points = <TrendDataPoint>[];
       for (final day in workoutDays) {
-        if (_exerciseKey == 'Bench') {
-          final benchOneRepMax = (day['benchOneRepMax'] as num?)?.toDouble();
-          if (benchOneRepMax != null && benchOneRepMax > 0) {
+        if (_exerciseKey != 'Overall') {
+          final rawMaxes = day['oneRepMaxes'];
+          final maxes = rawMaxes is Map
+              ? rawMaxes.map((key, value) => MapEntry(key.toString(), value))
+              : const <String, dynamic>{};
+          final value = (maxes[_exerciseKey.toLowerCase()] as num?)?.toDouble();
+          if (value != null && value > 0) {
             points.add(
-              TrendDataPoint(
-                date: day['date'] as DateTime,
-                value: benchOneRepMax,
-              ),
+              TrendDataPoint(date: day['date'] as DateTime, value: value),
             );
           }
           continue;
