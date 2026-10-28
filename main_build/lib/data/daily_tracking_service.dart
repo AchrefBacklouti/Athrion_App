@@ -12,20 +12,45 @@ class DailyTrackingService {
     0,
   );
 
+  /// Bumped every time a workout is recorded.
+  static final ValueNotifier<int> workoutsChanged = ValueNotifier<int>(0);
+
   // ── 1RM configuration ──────────────────────────────────────────
-  // lift key -> { exercise name (lowercase) : ratio to the main lift }
+  // lift key -> { normalized exercise name : ratio to the main lift }
+  // Names go through _normalizeExerciseName first, so "Squats",
+  // "Barbell Back Squat" and "Barbell Full Squat" all become "squat".
+  // A ratio below 1 converts a lighter variant into an estimate of the main
+  // lift (main = variant e1RM / ratio).
+  static const double _rdlToDeadlift = 0.8; // RDL ≈ 80% of a deadlift
   static const Map<String, Map<String, double>> _liftVariants = {
     'bench': {'bench press': 1.0},
-    'squat': {'squat': 1.0, 'back squat': 1.0},
+    'squat': {'squat': 1.0},
     'deadlift': {
       'deadlift': 1.0,
-      'conventional deadlift': 1.0,
-      'barbell deadlift': 1.0,
       'sumo deadlift': 1.0,
+      // "Romanian Deadlift", "Barbell Romanian Deadlift (RDL)", "RDL".
+      'romanian deadlift': _rdlToDeadlift,
+      'romanian deadlift rdl': _rdlToDeadlift,
+      'rdl': _rdlToDeadlift,
     },
   };
 
-  static const double _maxEffectiveReps = 10; // above this: unreliable
+  // Words that don't change which lift it is (equipment / stance defaults).
+  static const Set<String> _ignoredNameWords = {
+    'barbell',
+    'bb',
+    'back',
+    'full',
+    'flat',
+    'conventional',
+  };
+  static const Map<String, String> _nameWordAliases = {
+    'squats': 'squat',
+    'deadlifts': 'deadlift',
+    'benchpress': 'bench press',
+  };
+
+  static const double _maxEffectiveReps = 10; // above this: O'Conner
   static const double _maxRir = 4; // RIR beyond this is a guess
   static const double _defaultRpe = 10; // missing RPE -> conservative
   static const int _maxSets = 50;
@@ -202,6 +227,7 @@ class DailyTrackingService {
       'sessions': sessions,
       'oneRepMaxes': merged,
     });
+    workoutsChanged.value++;
   }
 
   static List<Map<String, dynamic>> getWorkoutDays({required int days}) {
@@ -243,27 +269,28 @@ class DailyTrackingService {
   }
 
   // ── Volume ─────────────────────────────────────────────────────
-  /// Sums reps x kg over the per-set fields. Falls back to the top-level
-  /// `reps`/`kg` fields only if the exercise has no per-set data.
+  /// Sums reps x kg over the completed per-set fields. Falls back to the
+  /// top-level `reps`/`kg` fields only if the exercise has no per-set data.
   static ({int reps, double maxKg, double volume}) _exerciseStats(
     Map<String, String> fields,
   ) {
     var reps = 0;
     var maxKg = 0.0;
     var volume = 0.0;
-    var foundSets = false;
+    var hasSetData = false;
 
     for (var set = 1; set <= _maxSets; set++) {
+      if (fields.containsKey('set${set}_reps')) hasSetData = true;
+      if (!_isSetDone(fields, set)) continue;
       final kg = _parseDouble(fields['set${set}_kg']);
       final r = int.tryParse(fields['set${set}_reps'] ?? '');
       if (kg == null || r == null || kg <= 0 || r <= 0) continue;
-      foundSets = true;
       reps += r;
       volume += r * kg;
       if (kg > maxKg) maxKg = kg;
     }
 
-    if (!foundSets) {
+    if (!hasSetData) {
       reps = _firstNumber(fields['reps'] ?? '');
       maxKg = _firstDouble(fields['kg'] ?? '');
       volume = reps * maxKg;
@@ -274,7 +301,7 @@ class DailyTrackingService {
   // ── 1RM estimation ─────────────────────────────────────────────
   /// Returns (liftKey, ratio) or null if this exercise doesn't count.
   static (String, double)? _matchLift(String exerciseName) {
-    final name = exerciseName.trim().toLowerCase();
+    final name = _normalizeExerciseName(exerciseName);
     for (final lift in _liftVariants.entries) {
       final ratio = lift.value[name];
       if (ratio != null) return (lift.key, ratio);
@@ -282,29 +309,91 @@ class DailyTrackingService {
     return null;
   }
 
-  /// Brzycki on (reps + RIR). Continuous across the whole range, and
-  /// capped at 10 effective reps where estimates get unreliable.
-  static double? _setOneRepMax(double weight, int reps, double rpe) {
-    if (weight <= 0 || reps <= 0 || rpe < 1 || rpe > 10) return null;
-    final rir = (10 - rpe).clamp(0.0, _maxRir).toDouble();
-    final eff = reps + rir;
-    if (eff > _maxEffectiveReps) return null;
-    if (eff <= 1) return weight;
-    return weight * 36 / (37 - eff);
+  /// Lowercases, drops punctuation, numbers (e.g. "4×5") and equipment
+  /// words, and singularizes, so library/AI/user names line up.
+  static String _normalizeExerciseName(String exerciseName) {
+    return exerciseName
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((w) => w.isNotEmpty && !w.contains(RegExp(r'\d')))
+        .map((w) => _nameWordAliases[w] ?? w)
+        .where((w) => !_ignoredNameWords.contains(w))
+        .join(' ');
   }
 
-  /// Best e1RM over all sets (not only the heaviest one).
-  static double? _bestOneRepMax(Map<String, String> fields) {
-    double? best;
+  /// A set counts once the user ticked it. Data without a `_checked`
+  /// field (older saves) is treated as done.
+  static bool _isSetDone(Map<String, String> fields, int set) =>
+      fields['set${set}_checked']?.trim().toLowerCase() != 'false';
+
+  /// Number of done sets with at least one rep, from the per-set fields.
+  static int completedSetCount(Map<String, String> fields) {
+    var count = 0;
     for (var set = 1; set <= _maxSets; set++) {
+      if (!_isSetDone(fields, set)) continue;
+      final reps = int.tryParse(fields['set${set}_reps']?.trim() ?? '');
+      if (reps != null && reps > 0) count++;
+    }
+    return count;
+  }
+
+  /// Mean RPE over done sets the user actually rated (RPE 1–10), or null.
+  static double? averageRpe(Map<String, String> fields) {
+    var sum = 0.0;
+    var count = 0;
+    for (var set = 1; set <= _maxSets; set++) {
+      if (!_isSetDone(fields, set)) continue;
+      final reps = int.tryParse(fields['set${set}_reps']?.trim() ?? '');
+      final rpe = _parseDouble(fields['set${set}_rpe']);
+      if (reps == null || reps <= 0 || rpe == null || rpe < 1 || rpe > 10) {
+        continue;
+      }
+      sum += rpe;
+      count++;
+    }
+    return count == 0 ? null : sum / count;
+  }
+
+  /// Reps + RIR, or null if the set is invalid.
+  static double? _effectiveReps(double weight, int reps, double rpe) {
+    if (weight <= 0 || reps <= 0 || rpe < 1 || rpe > 10) return null;
+    final rir = (10 - rpe).clamp(0.0, _maxRir).toDouble();
+    return reps + rir;
+  }
+
+  /// Brzycki — used for sets of up to 10 effective reps.
+  static double _brzycki(double weight, double eff) =>
+      eff <= 1 ? weight : weight * 36 / (37 - eff);
+
+  /// O'Conner — only used when an exercise has no set of 10 effective
+  /// reps or fewer, since Brzycki breaks down at high reps.
+  static double _oConner(double weight, double eff) => weight * (1 + eff / 40);
+
+  /// Best e1RM over the completed sets. Sets of <= 10 effective reps
+  /// (Brzycki) take priority; high-rep sets (O'Conner) only count if the
+  /// exercise has no low-rep set at all.
+  static double? _bestOneRepMax(Map<String, String> fields) {
+    double? bestLowRep;
+    double? bestHighRep;
+    for (var set = 1; set <= _maxSets; set++) {
+      if (!_isSetDone(fields, set)) continue;
       final weight = _parseDouble(fields['set${set}_kg']);
       final reps = int.tryParse(fields['set${set}_reps'] ?? '');
       if (weight == null || reps == null) continue;
-      final rpe = _parseDouble(fields['set${set}_rpe']) ?? _defaultRpe;
-      final e = _setOneRepMax(weight, reps, rpe);
-      if (e != null && (best == null || e > best)) best = e;
+      // RPE 0 / blank means "not rated" in the workout screen.
+      final rawRpe = _parseDouble(fields['set${set}_rpe']);
+      final rpe = (rawRpe == null || rawRpe < 1) ? _defaultRpe : rawRpe;
+      final eff = _effectiveReps(weight, reps, rpe);
+      if (eff == null) continue;
+      if (eff <= _maxEffectiveReps) {
+        final e = _brzycki(weight, eff);
+        if (bestLowRep == null || e > bestLowRep) bestLowRep = e;
+      } else {
+        final e = _oConner(weight, eff);
+        if (bestHighRep == null || e > bestHighRep) bestHighRep = e;
+      }
     }
-    return best;
+    return bestLowRep ?? bestHighRep;
   }
 
   // ── Parsing helpers ────────────────────────────────────────────

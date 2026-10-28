@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:main_build/Views/main_app/workout/start_train.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/data/workout_progress_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/data/muscle_recovery_service.dart';
 
 class PlayPlanPage extends StatefulWidget {
   final WorkoutPlan plan;
@@ -166,7 +168,7 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
 
     if (!mounted || result == null) return;
 
-    final shouldSave = result['save'] == true;
+    final completed = result['completed'] == true;
     final incoming = result['inputs'];
     final normalized = <String, Map<String, String>>{};
     if (incoming is Map) {
@@ -190,7 +192,7 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
       normalized.addAll(currentDayInputs);
     }
 
-    if (result['currentExercise'] is num && result['completed'] != true) {
+    if (result['currentExercise'] is num && !completed) {
       normalized['__meta__'] = {
         'currentExercise': (result['currentExercise'] as num)
             .toInt()
@@ -200,30 +202,59 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
       normalized.remove('__meta__');
     }
 
-    if (result['completed'] == true) {
-      final trackingInputs = Map<String, Map<String, String>>.from(normalized)
-        ..remove('__meta__');
-      await DailyTrackingService.recordWorkout(
-        planTitle: widget.plan.title,
-        dayName: dayName,
-        durationSeconds: (result['durationSeconds'] as num?)?.toInt() ?? 0,
-        inputs: trackingInputs,
-      );
-    }
-    if (!shouldSave) return;
-
+    // Always keep the latest reps/kg so the next session starts from them.
     setState(() {
       _exerciseInputs[dayIndex] = normalized;
     });
     await _persistProgress();
 
+    if (completed) {
+      // Stats are updated without blocking the UI; the graphs and the
+      // muscle map pick them up as soon as they're written.
+      unawaited(
+        _recordCompletedWorkout(
+          dayName: dayName,
+          exercises: exercises,
+          durationSeconds: (result['durationSeconds'] as num?)?.toInt() ?? 0,
+          inputs: Map<String, Map<String, String>>.from(normalized)
+            ..remove('__meta__'),
+        ),
+      );
+    }
+
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Training changes updated.'),
+      SnackBar(
+        content: Text(
+          completed
+              ? 'Workout saved. Your stats are updating.'
+              : 'Progress saved. Pick up where you left off anytime.',
+        ),
         backgroundColor: Colors.green,
       ),
     );
+  }
+
+  Future<void> _recordCompletedWorkout({
+    required String dayName,
+    required List<Map<String, dynamic>> exercises,
+    required int durationSeconds,
+    required Map<String, Map<String, String>> inputs,
+  }) async {
+    try {
+      await DailyTrackingService.recordWorkout(
+        planTitle: widget.plan.title,
+        dayName: dayName,
+        durationSeconds: durationSeconds,
+        inputs: inputs,
+      );
+      await MuscleRecoveryService.recordWorkout(
+        exercises: exercises,
+        inputs: inputs,
+      );
+    } catch (error) {
+      debugPrint('Failed to record workout stats: $error');
+    }
   }
 
   @override

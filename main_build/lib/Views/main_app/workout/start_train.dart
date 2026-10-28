@@ -146,8 +146,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
                     : defaultReps),
           kg: _inputs[name]?['set${setIndex + 1}_kg'] ?? defaultKg,
           rpe:
-              int.tryParse(_inputs[name]?['set${setIndex + 1}_rpe'] ?? '1') ??
-              1,
+              int.tryParse(_inputs[name]?['set${setIndex + 1}_rpe'] ?? '') ?? 0,
         ),
       );
     }
@@ -157,7 +156,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
     return _repLinesByExercise.putIfAbsent(
       _currentExercise,
       () => [
-        _RepLine(id: _repIdSeed++, checked: false, reps: '8', kg: '', rpe: 1),
+        _RepLine(id: _repIdSeed++, checked: false, reps: '8', kg: '', rpe: 0),
       ],
     );
   }
@@ -226,7 +225,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
           checked: false,
           reps: template?.reps ?? '8',
           kg: template?.kg ?? '',
-          rpe: 1,
+          rpe: 0,
         ),
       );
     });
@@ -239,7 +238,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
     if (_currentExercise == total - 1) {
       final shouldContinue = await _showCompletionSummary();
       if (!shouldContinue || !mounted) return;
-      await _askToSaveAndExit(completed: true);
+      _saveAndExit(completed: true);
       return;
     }
 
@@ -600,69 +599,16 @@ class _StartTrainPageState extends State<StartTrainPage> {
     );
   }
 
-  Future<bool> _askToSaveAndExit({required bool completed}) async {
+  /// Leaves the session and always hands the inputs back to be saved: a
+  /// finished workout is recorded, an unfinished one is kept to resume.
+  void _saveAndExit({required bool completed}) {
     _saveCurrentExerciseInputs();
-    final palette = _workoutPalette(context);
-
-    final decision = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: palette.surface,
-          title: Text(
-            completed ? 'Workout Complete' : 'Exit Training',
-            style: TextStyle(color: palette.textPrimary),
-          ),
-          content: Text(
-            completed
-                ? 'Do you want to update your reps and kg changes?'
-                : 'Do you want to save your current reps and kg changes before leaving?',
-            style: TextStyle(color: palette.textSecondary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, 'cancel'),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, 'discard'),
-              child: const Text(
-                'No',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, 'save'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: palette.accent,
-                foregroundColor: palette.background,
-              ),
-              child: const Text('Yes, Save'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (!mounted || decision == null || decision == 'cancel') {
-      return false;
-    }
-
-    if (decision == 'save') {
-      _saveCurrentExerciseInputs();
-      Navigator.pop(context, {
-        'save': true,
-        'completed': completed,
-        'inputs': _inputs,
-        'currentExercise': _currentExercise,
-        'durationSeconds': _sessionSeconds,
-      });
-    } else {
-      Navigator.pop(context, {'save': false, 'completed': completed});
-    }
-
-    return true;
+    Navigator.pop(context, {
+      'completed': completed,
+      'inputs': _inputs,
+      'currentExercise': _currentExercise,
+      'durationSeconds': _sessionSeconds,
+    });
   }
 
   @override
@@ -680,9 +626,9 @@ class _StartTrainPageState extends State<StartTrainPage> {
 
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
+      onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        await _askToSaveAndExit(completed: false);
+        _saveAndExit(completed: false);
       },
       child: Scaffold(
         backgroundColor: palette.background,
@@ -692,7 +638,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
           centerTitle: true,
           leading: IconButton(
             icon: Icon(Icons.close, color: palette.textPrimary),
-            onPressed: () => _askToSaveAndExit(completed: false),
+            onPressed: () => _saveAndExit(completed: false),
           ),
           title: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -1277,14 +1223,17 @@ class _WorkoutRpeDropdown extends StatelessWidget {
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<int>(
-          value: value.clamp(1, 10).toInt(),
+          value: value.clamp(0, 10).toInt(),
           isExpanded: true,
           dropdownColor: palette.surface,
           style: TextStyle(color: palette.textPrimary, fontSize: 13),
+          // 0 = not rated; the 1RM estimate then assumes a max-effort set.
           items: List.generate(
-            10,
-            (index) =>
-                DropdownMenuItem(value: index + 1, child: Text('${index + 1}')),
+            11,
+            (index) => DropdownMenuItem(
+              value: index,
+              child: Text(index == 0 ? '–' : '$index'),
+            ),
           ),
           onChanged: (next) {
             if (next != null) onChanged(next);

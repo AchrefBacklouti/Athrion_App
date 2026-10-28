@@ -5,6 +5,7 @@ import 'package:main_build/Views/main_app/chat_history_page.dart';
 import 'package:main_build/Views/main_app/home/home_page_content.dart';
 import 'package:main_build/data/chat_session_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:main_build/Views/main_app/nutrition/nutrition_page_content.dart';
 import 'package:main_build/Views/main_app/settings_page.dart';
 import 'package:main_build/Views/main_app/stats/stats_page_content.dart';
@@ -111,6 +112,7 @@ class _MainShellPageState extends State<MainShellPage> {
 
   Future<void> _advanceTrackingDay() async {
     final nextDate = await DailyTrackingService.advanceToNextDay();
+    MuscleRecoveryService.notifyClockChanged();
     if (!mounted) return;
     setState(() => _dayVersion++);
     ScaffoldMessenger.of(context).showSnackBar(

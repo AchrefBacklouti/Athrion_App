@@ -16,6 +16,8 @@ import 'package:main_build/data/workout_progress_service.dart';
 import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/data/muscle_recovery_service.dart';
+import 'package:main_build/data/tip_of_the_day_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +28,8 @@ void main() async {
   await ExerciseCacheService.init();
   await WorkoutProgressService.init();
   await DailyTrackingService.init();
+  await MuscleRecoveryService.init();
+  await TipOfTheDayService.init();
   runApp(CorelyApp());
 }
 

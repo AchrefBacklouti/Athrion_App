@@ -9,6 +9,7 @@ import 'package:main_build/data/data_service.dart';
 import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
 import 'package:main_build/data/local_plan_service.dart';
+import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/plan_share_service.dart';
 import 'dart:io';
 
@@ -863,7 +864,9 @@ class _CategorySection extends StatelessWidget {
     WorkoutPlan plan,
     VoidCallback onDone,
   ) async {
-    await LocalPlanService.savePlan(plan);
+    final days = await pickTrainingDays(context, plan);
+    if (days == null || !context.mounted) return;
+    await LocalPlanService.savePlan(plan.copyWith(selectedDays: days));
     onDone();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

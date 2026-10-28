@@ -33,6 +33,7 @@ class LocalPlanService {
       'updatedAt': DateTime.now().toIso8601String(),
     };
     await box.putAt(index, updatedMap);
+    plansChanged.value++;
 
     final supabaseId = existing['supabaseId'] as String?;
     if (supabaseId != null) {
@@ -77,7 +78,10 @@ class LocalPlanService {
             .toList();
       }).toList(),
       'dayNames': days.take(count).map((d) => d.label).toList(),
-      'selectedDays': _weekdays.take(count).toList(),
+      // Days the user picked when adding the plan; Mon, Tue… otherwise.
+      'selectedDays': plan.selectedDays.length == count
+          ? plan.selectedDays
+          : _weekdays.take(count).toList(),
     };
   }
 
@@ -120,14 +124,13 @@ class LocalPlanService {
     });
   }
 
-  static Future<List<WorkoutPlan>> getCustomPlans() async {
-    final box = Hive.box<Map>(_customPlansBoxName);
-    final plans = <WorkoutPlan>[];
-    for (final item in box.values) {
-      plans.add(WorkoutPlan.fromJson(Map<String, dynamic>.from(item)));
-    }
-    return plans;
-  }
+  static Future<List<WorkoutPlan>> getCustomPlans() async => customPlans;
+
+  /// Saved plans, oldest first. Synchronous — the box is already open.
+  static List<WorkoutPlan> get customPlans => [
+    for (final item in Hive.box<Map>(_customPlansBoxName).values)
+      WorkoutPlan.fromJson(Map<String, dynamic>.from(item)),
+  ];
 
   static Future<void> deletePlan(int index) async {
     final box = Hive.box<Map>(_customPlansBoxName);
@@ -140,10 +143,12 @@ class LocalPlanService {
       }
     }
     await box.deleteAt(index);
+    plansChanged.value++;
   }
 
   static Future<void> clearAllPlans() async {
     final box = Hive.box<Map>(_customPlansBoxName);
     await box.clear();
+    plansChanged.value++;
   }
 }

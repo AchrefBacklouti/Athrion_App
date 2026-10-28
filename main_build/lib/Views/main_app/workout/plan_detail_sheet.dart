@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/main_app/workout/edit_plan_page.dart';
 import 'package:main_build/data/local_plan_service.dart';
+import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/data_service.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -34,7 +35,9 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
 
   // ── Copy whole plan ──────────────────────────────────────────────────────
   Future<void> _copyAll() async {
-    await LocalPlanService.savePlan(widget.plan);
+    final days = await pickTrainingDays(context, widget.plan);
+    if (days == null || !mounted) return;
+    await LocalPlanService.savePlan(widget.plan.copyWith(selectedDays: days));
     widget.onPlanAdded();
     if (mounted) {
       Navigator.pop(context);

@@ -7,6 +7,7 @@ import 'package:main_build/Views/main_app/chat_history_page.dart';
 import 'package:main_build/Views/main_app/workout/plan_detail_sheet.dart';
 import 'package:main_build/data/chat_session_service.dart';
 import 'package:main_build/data/local_plan_service.dart';
+import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/workout_plans.dart';
 
@@ -464,7 +465,12 @@ class _AiChatPageState extends State<AiChatPage> {
   }
 
   Future<void> _onAddPlanFromRecommendation(WorkoutPlan plan) async {
-    await LocalPlanService.savePlan(plan, source: 'suggested');
+    final days = await pickTrainingDays(context, plan);
+    if (days == null || !mounted) return;
+    await LocalPlanService.savePlan(
+      plan.copyWith(selectedDays: days),
+      source: 'suggested',
+    );
     if (!mounted) return;
     setState(() {
       _messages.add(
@@ -575,8 +581,10 @@ class _AiChatPageState extends State<AiChatPage> {
       dayNames: parsed.dayNames,
       selectedDays: parsed.selectedDays,
     );
+    final days = await pickTrainingDays(context, plan);
+    if (days == null || !mounted) return;
     await LocalPlanService.savePlan(
-      plan,
+      plan.copyWith(selectedDays: days),
       source: 'ai_generated',
       aiRawText: text,
     );
