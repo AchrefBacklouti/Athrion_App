@@ -33,6 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local environment files
+.env
+.env.*
+!.env.example
+
 # Generated plugin registrant files - auto-created by flutter pub get, must not be tracked
 **/flutter/generated_plugin_registrant.cc
 **/flutter/generated_plugin_registrant.h

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/Views/main_app/chat_history_page.dart';
 import 'package:main_build/Views/main_app/workout/plan_detail_sheet.dart';
 import 'package:main_build/data/chat_session_service.dart';
@@ -60,7 +61,7 @@ class _AiChatPageState extends State<AiChatPage> {
   List<WorkoutPlan> _recommendationPlans = [];
   int _recommendationIndex = 0;
 
-  static const _apiKey = 'AIzaSyBZf6JIMQCj30NbGExIgv6zIdVZkUMR6gA';
+  static String get _apiKey => AppEnvironment.require('GEMINI_API_KEY');
   static const _baseSystemPrompt =
       'You are Corely AI, a personal gym trainer and fitness buddy. '
       'You talk like a knowledgeable friend at the gym — casual, motivating, and straight to the point. '

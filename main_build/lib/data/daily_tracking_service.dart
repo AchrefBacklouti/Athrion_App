@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class DailyTrackingService {
@@ -5,6 +6,11 @@ class DailyTrackingService {
   static const String _workoutBoxName = 'daily_workouts';
   static const String _metaBoxName = 'daily_tracking_meta';
   static const String _dayOffsetKey = 'day_offset';
+  static const String _currentStreakKey = 'current_streak';
+  static const String _streakLastDateKey = 'streak_last_date';
+  static final ValueNotifier<int> currentStreakListenable = ValueNotifier<int>(
+    0,
+  );
 
   // ── 1RM configuration ──────────────────────────────────────────
   // lift key -> { exercise name (lowercase) : ratio to the main lift }
@@ -29,6 +35,39 @@ class DailyTrackingService {
     await Hive.openBox<Map>(_workoutBoxName);
     final meta = await Hive.openBox<String>(_metaBoxName);
     await _rolloverIfNeeded(meta);
+    await refreshCurrentStreak();
+  }
+
+  static int get currentStreak {
+    final metadata = Hive.box<String>(_metaBoxName);
+    return int.tryParse(metadata.get(_currentStreakKey) ?? '') ?? 0;
+  }
+
+  /// Counts consecutive local calendar days on which the app was opened.
+  /// Repeated calls on the same day do not change the streak.
+  static Future<int> refreshCurrentStreak({DateTime? now}) async {
+    final metadata = Hive.box<String>(_metaBoxName);
+    final storedStreak =
+        int.tryParse(metadata.get(_currentStreakKey) ?? '') ?? 0;
+    final clock = now ?? DateTime.now();
+    final today = DateTime(clock.year, clock.month, clock.day);
+    final todayKey = _dateKey(today);
+    final lastDate = _tryDateFromKey(metadata.get(_streakLastDateKey) ?? '');
+
+    if (lastDate != null && !today.isAfter(lastDate)) {
+      currentStreakListenable.value = storedStreak;
+      return storedStreak;
+    }
+
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final nextStreak = lastDate == null
+        ? 1
+        : (_dateKey(lastDate) == _dateKey(yesterday) ? storedStreak + 1 : 1);
+
+    await metadata.put(_currentStreakKey, nextStreak.toString());
+    await metadata.put(_streakLastDateKey, todayKey);
+    currentStreakListenable.value = nextStreak;
+    return nextStreak;
   }
 
   /// Current tracking date. The offset is used by the in-app day simulator.

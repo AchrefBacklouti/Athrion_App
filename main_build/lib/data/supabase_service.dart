@@ -2,13 +2,14 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/Models/user_profile.dart';
 import 'package:main_build/Models/analytics_page_model.dart';
 
 class SupabaseService {
-  static const _url = 'https://colmjvbhmkqaanjaenaa.supabase.co';
-  static const _anonKey = 'sb_publishable_CzAtiousn9waTH7VXdVf_w_D5XdA86_';
+  static String get _url => AppEnvironment.require('SUPABASE_URL');
+  static String get _anonKey => AppEnvironment.require('SUPABASE_ANON_KEY');
 
   static const _configBox = 'app_config';
   static const _deviceIdKey = 'device_id';

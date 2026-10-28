@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/Controllers/user_provider.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/supabase_service.dart';
 
 CorelyColors _palette(BuildContext context) {
@@ -200,12 +201,15 @@ class _StreakAndFocusRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  '—',
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+                ValueListenableBuilder<int>(
+                  valueListenable: DailyTrackingService.currentStreakListenable,
+                  builder: (context, streak, _) => Text(
+                    '$streak ${streak == 1 ? 'day' : 'days'}',
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],

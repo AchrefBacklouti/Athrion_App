@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:main_build/Theme/app_theme.dart';
@@ -11,11 +13,13 @@ import 'package:main_build/Views/main_app/home_page.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
 import 'package:main_build/data/workout_progress_service.dart';
+import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppEnvironment.load();
   await Hive.initFlutter();
   await SupabaseService.initialize(); // opens Supabase + app_config Hive box
   await LocalPlanService.init();
@@ -32,8 +36,27 @@ class CorelyApp extends StatefulWidget {
   State<CorelyApp> createState() => _CorelyAppState();
 }
 
-class _CorelyAppState extends State<CorelyApp> {
+class _CorelyAppState extends State<CorelyApp> with WidgetsBindingObserver {
   final ThemeProvider _themeProvider = ThemeProvider();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(DailyTrackingService.refreshCurrentStreak());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
