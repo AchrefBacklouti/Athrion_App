@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:main_build/Models/exercise.dart';
@@ -62,7 +63,7 @@ class ExerciseCacheService {
         );
       }
     } catch (e) {
-      print('Error fetching exercises from wger: $e');
+      debugPrint('Error fetching exercises from wger: $e');
     }
 
     final cachedFallback = _loadFromCache(box, allowLegacy: true);
@@ -181,7 +182,7 @@ class ExerciseCacheService {
         }
       }
     } catch (e) {
-      print('Error loading cached exercises: $e');
+      debugPrint('Error loading cached exercises: $e');
     }
 
     return const [];
@@ -214,7 +215,7 @@ class ExerciseCacheService {
         response = await http.get(Uri.parse(nextUrl));
       } catch (e) {
         if (allItems.isNotEmpty) {
-          print('wger request error after partial success: $e');
+          debugPrint('wger request error after partial success: $e');
           break;
         }
         rethrow;
@@ -222,7 +223,7 @@ class ExerciseCacheService {
 
       if (response.statusCode != 200) {
         if (allItems.isNotEmpty) {
-          print(
+          debugPrint(
             'wger request failed (${response.statusCode}), using partial list',
           );
           break;

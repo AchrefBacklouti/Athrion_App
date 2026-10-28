@@ -41,7 +41,13 @@ class LocalPlanService {
   }
 
   static const _weekdays = [
-    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
   ];
 
   static Map<String, dynamic> _resolveCustomFields(WorkoutPlan plan) {
@@ -59,13 +65,15 @@ class LocalPlanService {
     return {
       'dayExercises': days.take(count).map((d) {
         return d.exercises
-            .map((name) => {
-                  'id': name.hashCode.toString(),
-                  'name': name,
-                  'bodyPart': 'general',
-                  'target': 'General',
-                  'equipment': 'body only',
-                })
+            .map(
+              (name) => {
+                'id': name.hashCode.toString(),
+                'name': name,
+                'bodyPart': 'general',
+                'target': 'General',
+                'equipment': 'body only',
+              },
+            )
             .toList();
       }).toList(),
       'dayNames': days.take(count).map((d) => d.label).toList(),

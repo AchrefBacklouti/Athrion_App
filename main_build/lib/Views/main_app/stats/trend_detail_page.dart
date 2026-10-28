@@ -97,7 +97,6 @@ class _TrendDetailPageState extends State<TrendDetailPage>
   bool get _isStrength => widget.title == 'Strength';
   Color get _activeColor =>
       _isStrength ? exerciseByKey(_exerciseKey).color : widget.accentColor;
-  String get _activeMetric => _isStrength ? _exerciseKey : widget.title;
 
   @override
   void initState() {
@@ -210,6 +209,7 @@ class _TrendDetailPageState extends State<TrendDetailPage>
     final initial = _data.isNotEmpty ? _data.last.value.toString() : '';
     final controller = TextEditingController(text: initial);
 
+    if (!mounted) return;
     final result = await showDialog<double?>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -398,12 +398,13 @@ class _TrendDetailPageState extends State<TrendDetailPage>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: (isPos ? Colors.greenAccent : Colors.redAccent)
-                  .withOpacity(0.12),
+              color: (isPos ? Colors.greenAccent : Colors.redAccent).withValues(
+                alpha: 0.12,
+              ),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: (isPos ? Colors.greenAccent : Colors.redAccent)
-                    .withOpacity(0.3),
+                    .withValues(alpha: 0.3),
               ),
             ),
             child: Row(
@@ -453,12 +454,12 @@ class _TrendDetailPageState extends State<TrendDetailPage>
                 ),
                 decoration: BoxDecoration(
                   color: active
-                      ? ex.color.withOpacity(0.15)
+                      ? ex.color.withValues(alpha: 0.15)
                       : const Color(0xFF1a1726),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: active
-                        ? ex.color.withOpacity(0.7)
+                        ? ex.color.withValues(alpha: 0.7)
                         : const Color(0xFF2a2733),
                     width: active ? 1.5 : 1.0,
                   ),
@@ -524,7 +525,7 @@ class _TrendDetailPageState extends State<TrendDetailPage>
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(7),
                     border: active
-                        ? Border.all(color: _activeColor.withOpacity(0.4))
+                        ? Border.all(color: _activeColor.withValues(alpha: 0.4))
                         : null,
                   ),
                   child: Text(
@@ -561,7 +562,7 @@ class _TrendDetailPageState extends State<TrendDetailPage>
             child: Text(
               'No data yet — update weight in Settings or add entries',
               textAlign: TextAlign.center,
-              style: TextStyle(color: _activeColor.withOpacity(0.9)),
+              style: TextStyle(color: _activeColor.withValues(alpha: 0.9)),
             ),
           ),
         ),
@@ -757,7 +758,7 @@ class _ChartPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [accentColor.withOpacity(0.28), Colors.transparent],
+          colors: [accentColor.withValues(alpha: 0.28), Colors.transparent],
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
@@ -778,7 +779,7 @@ class _ChartPainter extends CustomPainter {
 
       // Dashed line
       final dash = Paint()
-        ..color = accentColor.withOpacity(0.4)
+        ..color = accentColor.withValues(alpha: 0.4)
         ..strokeWidth = 1;
       for (double y = 0; y < size.height; y += 8) {
         canvas.drawLine(
@@ -788,7 +789,11 @@ class _ChartPainter extends CustomPainter {
         );
       }
 
-      canvas.drawCircle(p, 10, Paint()..color = accentColor.withOpacity(0.15));
+      canvas.drawCircle(
+        p,
+        10,
+        Paint()..color = accentColor.withValues(alpha: 0.15),
+      );
       canvas.drawCircle(p, 5, Paint()..color = accentColor);
       canvas.drawCircle(p, 3, Paint()..color = Colors.white);
 
@@ -838,7 +843,7 @@ class _ChartPainter extends CustomPainter {
       canvas.drawRRect(
         rr,
         Paint()
-          ..color = accentColor.withOpacity(0.4)
+          ..color = accentColor.withValues(alpha: 0.4)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1,
       );

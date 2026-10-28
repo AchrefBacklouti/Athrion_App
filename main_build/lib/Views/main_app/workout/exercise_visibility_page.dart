@@ -130,8 +130,9 @@ class _ExerciseVisibilityPageState extends State<ExerciseVisibilityPage> {
             ElevatedButton.icon(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: text));
-                if (!mounted) return;
+                if (!dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Copied to clipboard.')),
                 );

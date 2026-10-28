@@ -362,7 +362,9 @@ class _AddMealPageState extends State<AddMealPage>
                 color: sel ? Colors.blue : const Color(0xFF1C2130),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: sel ? Colors.blue : Colors.white.withValues(alpha: 0.08),
+                  color: sel
+                      ? Colors.blue
+                      : Colors.white.withValues(alpha: 0.08),
                 ),
                 boxShadow: sel
                     ? [
@@ -606,12 +608,12 @@ class _AddMealPageState extends State<AddMealPage>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 44, color: Colors.white.withOpacity(0.14)),
+          Icon(icon, size: 44, color: Colors.white.withValues(alpha: 0.14)),
           const SizedBox(height: 12),
           Text(
             msg,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               fontSize: 14,
             ),
           ),
@@ -638,7 +640,7 @@ class _AddMealPageState extends State<AddMealPage>
           decoration: BoxDecoration(
             color: const Color(0xFF1C2130),
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: Colors.white.withOpacity(0.07)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -674,7 +676,7 @@ class _FoodRow extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          splashColor: Colors.blue.withOpacity(0.08),
+          splashColor: Colors.blue.withValues(alpha: 0.08),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
@@ -715,7 +717,7 @@ class _FoodRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: Colors.blue.withOpacity(0.5),
+                        color: Colors.blue.withValues(alpha: 0.5),
                         width: 1.5,
                       ),
                     ),
@@ -1033,7 +1035,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
       decoration: BoxDecoration(
         color: const Color(0xFF1C2130),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: Column(
         children: [
@@ -1069,9 +1071,9 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                       enabledThumbRadius: 10,
                     ),
                     activeTrackColor: Colors.blue,
-                    inactiveTrackColor: Colors.white.withOpacity(0.12),
+                    inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
                     thumbColor: Colors.blue,
-                    overlayColor: Colors.blue.withOpacity(0.12),
+                    overlayColor: Colors.blue.withValues(alpha: 0.12),
                   ),
                   child: Slider(
                     value: _servings,
@@ -1150,7 +1152,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
   }
 
   Widget _divider() =>
-      Divider(height: 1, color: Colors.white.withOpacity(0.05));
+      Divider(height: 1, color: Colors.white.withValues(alpha: 0.05));
 
   Widget _buildDayPicker() {
     final today = DateTime.now();
@@ -1172,7 +1174,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
             Icon(
               Icons.help_outline,
               size: 14,
-              color: Colors.white.withOpacity(0.35),
+              color: Colors.white.withValues(alpha: 0.35),
             ),
           ],
         ),
@@ -1202,12 +1204,12 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                       border: Border.all(
                         color: sel
                             ? Colors.blue
-                            : Colors.white.withOpacity(0.07),
+                            : Colors.white.withValues(alpha: 0.07),
                       ),
                       boxShadow: sel
                           ? [
                               BoxShadow(
-                                color: Colors.blue.withOpacity(0.3),
+                                color: Colors.blue.withValues(alpha: 0.3),
                                 blurRadius: 6,
                               ),
                             ]
@@ -1269,7 +1271,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
                   value: 1.0,
                   strokeWidth: 10,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    Colors.white.withOpacity(0.06),
+                    Colors.white.withValues(alpha: 0.06),
                   ),
                 ),
                 CircularProgressIndicator(
@@ -1408,7 +1410,7 @@ class _FoodDetailPageState extends State<FoodDetailPage> {
           child: LinearProgressIndicator(
             value: pct,
             minHeight: 6,
-            backgroundColor: Colors.white.withOpacity(0.07),
+            backgroundColor: Colors.white.withValues(alpha: 0.07),
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),

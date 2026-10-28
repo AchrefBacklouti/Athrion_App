@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:main_build/data/workout_plans.dart';
 
 class PlanShareService {
@@ -27,7 +28,7 @@ class PlanShareService {
       final jsonMap = jsonDecode(jsonString) as Map<String, dynamic>;
       return WorkoutPlan.fromJson(jsonMap);
     } catch (e) {
-      print('Error decoding share code: $e');
+      debugPrint('Error decoding share code: $e');
       return null;
     }
   }

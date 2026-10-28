@@ -786,7 +786,7 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
                   curve: Curves.easeOut,
                   decoration: BoxDecoration(
                     color: selected
-                        ? AppTheme.accent.withOpacity(0.16)
+                        ? AppTheme.accent.withValues(alpha: 0.16)
                         : c.surface,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
@@ -795,7 +795,9 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(selected ? 0.18 : 0.08),
+                        color: Colors.black.withValues(
+                          alpha: selected ? 0.18 : 0.08,
+                        ),
                         blurRadius: selected ? 18 : 10,
                         offset: const Offset(0, 6),
                       ),
@@ -810,7 +812,7 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
                             card.imagePath,
                             fit: BoxFit.cover,
                             color: selected
-                                ? Colors.black.withOpacity(0.12)
+                                ? Colors.black.withValues(alpha: 0.12)
                                 : null,
                             colorBlendMode: BlendMode.darken,
                           ),
@@ -825,8 +827,8 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
                               end: Alignment.bottomCenter,
                               colors: [
                                 Colors.transparent,
-                                Colors.black.withOpacity(
-                                  selected ? 0.42 : 0.55,
+                                Colors.black.withValues(
+                                  alpha: selected ? 0.42 : 0.55,
                                 ),
                               ],
                             ),
@@ -874,7 +876,7 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
                                 Text(
                                   card.description,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.88),
+                                    color: Colors.white.withValues(alpha: 0.88),
                                     fontSize: 13,
                                     height: 1.2,
                                   ),

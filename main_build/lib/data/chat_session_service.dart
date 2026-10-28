@@ -111,7 +111,9 @@ class ChatSessionService {
   /// or no sessions exist at all).
   static Future<bool> shouldShowPicker() async {
     final sessions = await getSessions();
-    if (sessions.isEmpty) return false; // first launch → go straight to new chat
+    if (sessions.isEmpty) {
+      return false; // first launch → go straight to new chat
+    }
     final box = await _openBox();
     final raw = box.get(_lastActivityKey);
     if (raw == null) return true;

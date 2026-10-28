@@ -31,15 +31,14 @@ class DailyTrackingService {
     await _rolloverIfNeeded(meta);
   }
 
-  /// Returns the app's current tracking date. The offset is used by the
-  /// in-app day simulator so date-based features can be tested without
-  /// changing the device clock.
+  /// Current tracking date. The offset is used by the in-app day simulator.
+  /// Uses calendar arithmetic (not Duration) so DST changes can't shift
+  /// the date by one day.
   static DateTime get trackingDate {
     final meta = Hive.box<String>(_metaBoxName);
     final offset = int.tryParse(meta.get(_dayOffsetKey) ?? '0') ?? 0;
     final now = DateTime.now();
-    final date = DateTime(now.year, now.month, now.day);
-    return date.add(Duration(days: offset));
+    return DateTime(now.year, now.month, now.day + offset);
   }
 
   static Future<DateTime> advanceToNextDay() async {
@@ -54,7 +53,11 @@ class DailyTrackingService {
     final metadata = meta ?? Hive.box<String>(_metaBoxName);
     final today = _dateKey(trackingDate);
     if (metadata.get('last_date') == today) return;
-    await Hive.box<dynamic>(_calorieBoxName).put(today, 0.0);
+    final calories = Hive.box<dynamic>(_calorieBoxName);
+    // Don't overwrite calories that already exist for this day.
+    if (!calories.containsKey(today)) {
+      await calories.put(today, 0.0);
+    }
     await metadata.put('last_date', today);
   }
 
@@ -63,11 +66,17 @@ class DailyTrackingService {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  static DateTime _dateFromKey(String key) {
-    final parts = key.split('-').map(int.parse).toList();
-    return DateTime(parts[0], parts[1], parts[2]);
+  static DateTime? _tryDateFromKey(String key) {
+    final parts = key.split('-');
+    if (parts.length != 3) return null;
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y == null || m == null || d == null) return null;
+    return DateTime(y, m, d);
   }
 
+  // ── Calories ───────────────────────────────────────────────────
   static Future<double> addCalories({
     required double calories,
     DateTime? date,
@@ -75,8 +84,8 @@ class DailyTrackingService {
     await _rolloverIfNeeded();
     final key = _dateKey(date ?? trackingDate);
     final box = Hive.box<dynamic>(_calorieBoxName);
-    final updated =
-        (box.get(key, defaultValue: 0.0) as num).toDouble() + calories;
+    final current = box.get(key);
+    final updated = (current is num ? current.toDouble() : 0.0) + calories;
     await box.put(key, updated);
     return updated;
   }
@@ -86,16 +95,11 @@ class DailyTrackingService {
     return value is num ? value.toDouble() : 0.0;
   }
 
-  static double getTodayCalories() {
-    final meta = Hive.box<String>(_metaBoxName);
-    final today = _dateKey(trackingDate);
-    if (meta.get('last_date') != today) {
-      Hive.box<dynamic>(_calorieBoxName).put(today, 0.0);
-      meta.put('last_date', today);
-    }
-    return getCaloriesForDate(trackingDate);
-  }
+  /// Synchronous read. Rollover is handled in init()/addCalories();
+  /// a missing key simply reads as 0.
+  static double getTodayCalories() => getCaloriesForDate(trackingDate);
 
+  // ── Workouts ───────────────────────────────────────────────────
   static Future<void> recordWorkout({
     required String planTitle,
     required String dayName,
@@ -106,37 +110,40 @@ class DailyTrackingService {
     final workoutDate = date ?? trackingDate;
     final key = _dateKey(workoutDate);
     final exercises = <Map<String, dynamic>>[];
+    final oneRepMaxes = <String, double>{};
     var totalVolume = 0.0;
-    double? benchOneRepMax;
 
     for (final entry in inputs.entries) {
-      if (entry.key.trim().toLowerCase() == 'bench press') {
-        final setResult = _calculateBenchOneRepMax(entry.value);
-        if (setResult != null &&
-            (benchOneRepMax == null || setResult > benchOneRepMax)) {
-          benchOneRepMax = setResult;
+      if (entry.key == '__meta__') continue;
+
+      final match = _matchLift(entry.key);
+      if (match != null) {
+        final e = _bestOneRepMax(entry.value);
+        if (e != null) {
+          final mainLift = e / match.$2;
+          if (mainLift > (oneRepMaxes[match.$1] ?? 0)) {
+            oneRepMaxes[match.$1] = mainLift;
+          }
         }
       }
-      final reps = _firstNumber(entry.value['reps'] ?? '');
-      final kg = _firstDouble(entry.value['kg'] ?? '');
-      final volume = reps * kg;
-      totalVolume += volume;
+
+      final stats = _exerciseStats(entry.value);
+      totalVolume += stats.volume;
       exercises.add({
         'name': entry.key,
-        'reps': reps,
-        'kg': kg,
-        'volume': volume,
+        'reps': stats.reps,
+        'kg': stats.maxKg,
+        'volume': stats.volume,
       });
     }
 
     final box = Hive.box<Map>(_workoutBoxName);
     final current = Map<String, dynamic>.from(box.get(key) ?? {});
     final sessions = (current['sessions'] is List)
-        ? List<Map<String, dynamic>>.from(
-            (current['sessions'] as List).whereType<Map>().map(
-              (session) => Map<String, dynamic>.from(session),
-            ),
-          )
+        ? (current['sessions'] as List)
+              .whereType<Map>()
+              .map((s) => Map<String, dynamic>.from(s))
+              .toList()
         : <Map<String, dynamic>>[];
     sessions.add({
       'planTitle': planTitle,
@@ -145,32 +152,32 @@ class DailyTrackingService {
       'totalVolume': totalVolume,
       'exercises': exercises,
     });
-    final updatedDay = <String, dynamic>{'date': key, 'sessions': sessions};
-    final existingBench = (current['benchOneRepMax'] as num?)?.toDouble();
-    if (benchOneRepMax != null &&
-        (existingBench == null || benchOneRepMax > existingBench)) {
-      updatedDay['benchOneRepMax'] = benchOneRepMax;
-    } else if (existingBench != null) {
-      updatedDay['benchOneRepMax'] = existingBench;
-    }
-    await box.put(key, updatedDay);
+
+    final merged = _readMaxes(current);
+    oneRepMaxes.forEach((k, v) {
+      if (v > (merged[k] ?? 0)) merged[k] = v;
+    });
+
+    await box.put(key, <String, dynamic>{
+      'date': key,
+      'sessions': sessions,
+      'oneRepMaxes': merged,
+    });
   }
 
   static List<Map<String, dynamic>> getWorkoutDays({required int days}) {
-    final cutoff = trackingDate.subtract(Duration(days: days - 1));
+    final today = trackingDate;
+    final cutoff = DateTime(today.year, today.month, today.day - (days - 1));
     final box = Hive.box<Map>(_workoutBoxName);
     final result = <Map<String, dynamic>>[];
     for (final entry in box.toMap().entries) {
-      final key = entry.key.toString();
-      final date = _dateFromKey(key);
-      if (date.isBefore(DateTime(cutoff.year, cutoff.month, cutoff.day))) {
-        continue;
-      }
+      final date = _tryDateFromKey(entry.key.toString());
+      if (date == null || date.isBefore(cutoff)) continue;
       final value = Map<String, dynamic>.from(entry.value);
       result.add({
         'date': date,
         'sessions': value['sessions'],
-        'benchOneRepMax': value['benchOneRepMax'], // ← add this
+        'oneRepMaxes': _readMaxes(value),
       });
     }
     result.sort(
@@ -179,6 +186,89 @@ class DailyTrackingService {
     return result;
   }
 
+  /// Reads per-lift 1RMs from a stored day, including the legacy
+  /// `benchOneRepMax` field.
+  static Map<String, double> _readMaxes(Map<dynamic, dynamic> day) {
+    final result = <String, double>{};
+    final raw = day['oneRepMaxes'];
+    if (raw is Map) {
+      raw.forEach((k, v) {
+        if (v is num) result[k.toString()] = v.toDouble();
+      });
+    }
+    final legacyBench = day['benchOneRepMax'];
+    if (legacyBench is num) {
+      result.putIfAbsent('bench', () => legacyBench.toDouble());
+    }
+    return result;
+  }
+
+  // ── Volume ─────────────────────────────────────────────────────
+  /// Sums reps x kg over the per-set fields. Falls back to the top-level
+  /// `reps`/`kg` fields only if the exercise has no per-set data.
+  static ({int reps, double maxKg, double volume}) _exerciseStats(
+    Map<String, String> fields,
+  ) {
+    var reps = 0;
+    var maxKg = 0.0;
+    var volume = 0.0;
+    var foundSets = false;
+
+    for (var set = 1; set <= _maxSets; set++) {
+      final kg = _parseDouble(fields['set${set}_kg']);
+      final r = int.tryParse(fields['set${set}_reps'] ?? '');
+      if (kg == null || r == null || kg <= 0 || r <= 0) continue;
+      foundSets = true;
+      reps += r;
+      volume += r * kg;
+      if (kg > maxKg) maxKg = kg;
+    }
+
+    if (!foundSets) {
+      reps = _firstNumber(fields['reps'] ?? '');
+      maxKg = _firstDouble(fields['kg'] ?? '');
+      volume = reps * maxKg;
+    }
+    return (reps: reps, maxKg: maxKg, volume: volume);
+  }
+
+  // ── 1RM estimation ─────────────────────────────────────────────
+  /// Returns (liftKey, ratio) or null if this exercise doesn't count.
+  static (String, double)? _matchLift(String exerciseName) {
+    final name = exerciseName.trim().toLowerCase();
+    for (final lift in _liftVariants.entries) {
+      final ratio = lift.value[name];
+      if (ratio != null) return (lift.key, ratio);
+    }
+    return null;
+  }
+
+  /// Brzycki on (reps + RIR). Continuous across the whole range, and
+  /// capped at 10 effective reps where estimates get unreliable.
+  static double? _setOneRepMax(double weight, int reps, double rpe) {
+    if (weight <= 0 || reps <= 0 || rpe < 1 || rpe > 10) return null;
+    final rir = (10 - rpe).clamp(0.0, _maxRir).toDouble();
+    final eff = reps + rir;
+    if (eff > _maxEffectiveReps) return null;
+    if (eff <= 1) return weight;
+    return weight * 36 / (37 - eff);
+  }
+
+  /// Best e1RM over all sets (not only the heaviest one).
+  static double? _bestOneRepMax(Map<String, String> fields) {
+    double? best;
+    for (var set = 1; set <= _maxSets; set++) {
+      final weight = _parseDouble(fields['set${set}_kg']);
+      final reps = int.tryParse(fields['set${set}_reps'] ?? '');
+      if (weight == null || reps == null) continue;
+      final rpe = _parseDouble(fields['set${set}_rpe']) ?? _defaultRpe;
+      final e = _setOneRepMax(weight, reps, rpe);
+      if (e != null && (best == null || e > best)) best = e;
+    }
+    return best;
+  }
+
+  // ── Parsing helpers ────────────────────────────────────────────
   static int _firstNumber(String value) =>
       int.tryParse(RegExp(r'\d+').firstMatch(value)?.group(0) ?? '') ?? 0;
 
@@ -190,38 +280,8 @@ class DailyTrackingService {
         0.0;
   }
 
-  static double? _calculateBenchOneRepMax(Map<String, String> fields) {
-    double? highestWeight;
-    var highestReps = 0;
-    var highestRpe = 1;
-
-    for (var set = 1; set <= 50; set++) {
-      final weight = _parseDouble(fields['set${set}_kg']);
-      if (weight == null) continue;
-      final reps = int.tryParse(fields['set${set}_reps'] ?? '');
-      final rpe = int.tryParse(fields['set${set}_rpe'] ?? '');
-      if (reps == null || rpe == null || rpe < 1 || rpe > 10) continue;
-      if (highestWeight == null || weight > highestWeight) {
-        highestWeight = weight;
-        highestReps = reps;
-        highestRpe = rpe;
-      }
-    }
-
-    if (highestWeight == null || highestWeight <= 0 || highestReps <= 0) {
-      return null;
-    }
-
-    final adjustedReps = highestReps + (10 - highestRpe);
-    if (adjustedReps <= 5) {
-      final denominator = 37 - adjustedReps;
-      return highestWeight * (36 / denominator);
-    }
-    return highestWeight * (1 + adjustedReps / 30);
-  }
-
   static double? _parseDouble(String? value) {
     if (value == null || value.trim().isEmpty) return null;
-    return double.tryParse(value.replaceAll(',', '.'));
+    return double.tryParse(value.trim().replaceAll(',', '.'));
   }
 }

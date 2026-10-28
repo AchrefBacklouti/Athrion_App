@@ -44,7 +44,7 @@ void setMuscleData(List<MuscleData>? front, List<MuscleData>? back) {
 // Color helpers
 // ─────────────────────────────────────────────
 String _colorToHex(Color c) =>
-    '#${(c.value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
 Color _recoveryColor(int score) {
   final t = score.clamp(0, 100) / 100.0;
@@ -234,15 +234,15 @@ class _SvgCache {
           backRecoveryDark != null &&
           frontBalanceDark != null &&
           backBalanceDark != null &&
-          _darkBg == bgColor.value &&
-          _darkOutline == outlineColor.value;
+          _darkBg == bgColor.toARGB32() &&
+          _darkOutline == outlineColor.toARGB32();
     } else {
       return frontRecoveryLight != null &&
           backRecoveryLight != null &&
           frontBalanceLight != null &&
           backBalanceLight != null &&
-          _lightBg == bgColor.value &&
-          _lightOutline == outlineColor.value;
+          _lightBg == bgColor.toARGB32() &&
+          _lightOutline == outlineColor.toARGB32();
     }
   }
 
@@ -265,11 +265,13 @@ class _SvgCache {
   }) async {
     // Colours changed → discard stale strings before rebuilding.
     if (isDark) {
-      if (_darkBg != bgColor.value || _darkOutline != outlineColor.value) {
+      if (_darkBg != bgColor.toARGB32() ||
+          _darkOutline != outlineColor.toARGB32()) {
         _invalidate(true);
       }
     } else {
-      if (_lightBg != bgColor.value || _lightOutline != outlineColor.value) {
+      if (_lightBg != bgColor.toARGB32() ||
+          _lightOutline != outlineColor.toARGB32()) {
         _invalidate(false);
       }
     }
@@ -320,8 +322,8 @@ class _SvgCache {
       backRecoveryDark = r[1];
       frontBalanceDark = r[2];
       backBalanceDark = r[3];
-      _darkBg = bgColor.value;
-      _darkOutline = outlineColor.value;
+      _darkBg = bgColor.toARGB32();
+      _darkOutline = outlineColor.toARGB32();
     } else {
       final r = await Future.wait([
         get(
@@ -353,8 +355,8 @@ class _SvgCache {
       backRecoveryLight = r[1];
       frontBalanceLight = r[2];
       backBalanceLight = r[3];
-      _lightBg = bgColor.value;
-      _lightOutline = outlineColor.value;
+      _lightBg = bgColor.toARGB32();
+      _lightOutline = outlineColor.toARGB32();
     }
   }
 
@@ -432,12 +434,13 @@ class _AnatomyViewState extends State<AnatomyView> {
     }
 
     // A build is already in flight for these colours — don't double-dispatch.
-    if (_pendingBg == bgColor.value && _pendingOutline == outlineColor.value) {
+    if (_pendingBg == bgColor.toARGB32() &&
+        _pendingOutline == outlineColor.toARGB32()) {
       return;
     }
 
-    _pendingBg = bgColor.value;
-    _pendingOutline = outlineColor.value;
+    _pendingBg = bgColor.toARGB32();
+    _pendingOutline = outlineColor.toARGB32();
 
     _SvgCache.prewarm(
       isDark: isDark,
@@ -591,7 +594,7 @@ class _ModeBtn extends StatelessWidget {
           color: active ? c.accentSoft : c.surfaceRaised,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: active ? c.accent.withOpacity(0.5) : c.border,
+            color: active ? c.accent.withValues(alpha: 0.5) : c.border,
           ),
         ),
         child: Row(
@@ -748,7 +751,7 @@ class _StatsPageContentState extends State<StatsPageContent> {
       },
     );
 
-    if (shouldAdd != true) return;
+    if (shouldAdd != true || !mounted) return;
 
     final parsedWeight = double.tryParse(weightCtrl.text.trim());
     if (parsedWeight == null) {
@@ -1075,7 +1078,7 @@ class _StatsPageContentState extends State<StatsPageContent> {
                 decoration: BoxDecoration(
                   color: c.accentSoft,
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: c.accent.withOpacity(0.4)),
+                  border: Border.all(color: c.accent.withValues(alpha: 0.4)),
                 ),
                 child: Text(
                   'USER PROFILE',
@@ -1272,7 +1275,9 @@ class _TrendCard extends StatelessWidget {
           color: c.surfaceRaised,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: onTap != null ? accentColor.withOpacity(0.4) : c.border,
+            color: onTap != null
+                ? accentColor.withValues(alpha: 0.4)
+                : c.border,
           ),
         ),
         child: Row(
@@ -1280,7 +1285,7 @@ class _TrendCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: accentColor.withOpacity(0.12),
+                color: accentColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: accentColor, size: 22),
@@ -1309,7 +1314,7 @@ class _TrendCard extends StatelessWidget {
             if (onTap != null)
               Icon(
                 Icons.chevron_right,
-                color: accentColor.withOpacity(0.7),
+                color: accentColor.withValues(alpha: 0.7),
                 size: 20,
               ),
           ],

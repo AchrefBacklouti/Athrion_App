@@ -143,9 +143,12 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                   elevation: 10,
                   shadowColor: Colors.orange,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 28, vertical: 18),
+                    horizontal: 28,
+                    vertical: 18,
+                  ),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18)),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                 ),
                 child: const Text(
                   "Explore Plans",
@@ -162,11 +165,16 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                   foregroundColor: Colors.orange,
                   elevation: 0,
                   side: BorderSide(
-                      color: Colors.orange.withValues(alpha: 0.5), width: 1.5),
+                    color: Colors.orange.withValues(alpha: 0.5),
+                    width: 1.5,
+                  ),
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 28, vertical: 18),
+                    horizontal: 28,
+                    vertical: 18,
+                  ),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18)),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                 ),
                 icon: const Icon(Icons.add, size: 20),
                 label: const Text(
@@ -193,15 +201,21 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
               ),
             ),
             SizedBox(width: 16),
-            Expanded(child: _StatCard(title: "Protein Goal", value: "145g")),
+            Expanded(
+              child: _StatCard(title: "Protein Goal", value: "145g"),
+            ),
           ],
         ),
         const SizedBox(height: 16),
         Row(
           children: const [
-            Expanded(child: _StatCard(title: "Fat Goal", value: "65g")),
+            Expanded(
+              child: _StatCard(title: "Fat Goal", value: "65g"),
+            ),
             SizedBox(width: 16),
-            Expanded(child: _StatCard(title: "Carbs Goal", value: "250g")),
+            Expanded(
+              child: _StatCard(title: "Carbs Goal", value: "250g"),
+            ),
           ],
         ),
       ],
@@ -211,10 +225,12 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
   Widget _buildMealsList() {
     return Column(
       children: meals
-          .map((meal) => Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: _MealCard(meal: meal),
-              ))
+          .map(
+            (meal) => Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: _MealCard(meal: meal),
+            ),
+          )
           .toList(),
     );
   }
@@ -229,7 +245,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
       decoration: BoxDecoration(
         color: const Color(0xFF0D1117),
         border: Border(
-          top: BorderSide(color: Colors.blue.withOpacity(0.18), width: 1),
+          top: BorderSide(color: Colors.blue.withValues(alpha: 0.18), width: 1),
         ),
       ),
       child: Row(
@@ -238,9 +254,9 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.12),
+              color: Colors.blue.withValues(alpha: 0.12),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.blue.withOpacity(0.3)),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
             ),
             child: const Icon(Icons.water_drop, color: Colors.blue, size: 20),
           ),
@@ -256,18 +272,20 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                     const Text(
                       "Water Intake",
                       style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600),
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     Text(
                       reached
                           ? "Goal reached! 🎉"
                           : "${_formatWater(_waterMl)} / ${_formatWater(_goalMl)}",
                       style: TextStyle(
-                          color: reached ? Colors.green[400] : Colors.blue,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold),
+                        color: reached ? Colors.green[400] : Colors.blue,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -280,9 +298,10 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                     child: LinearProgressIndicator(
                       value: progress,
                       minHeight: 7,
-                      backgroundColor: Colors.white.withOpacity(0.07),
+                      backgroundColor: Colors.white.withValues(alpha: 0.07),
                       valueColor: AlwaysStoppedAnimation<Color>(
-                          reached ? Colors.green : Colors.blue),
+                        reached ? Colors.green : Colors.blue,
+                      ),
                     ),
                   ),
                 ),
@@ -293,14 +312,13 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
           GestureDetector(
             onTap: () => _openWaterSheet(context),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
                 color: Colors.blue,
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.blue.withOpacity(0.35),
+                    color: Colors.blue.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -311,11 +329,14 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                 children: [
                   Icon(Icons.add, color: Colors.white, size: 16),
                   SizedBox(width: 4),
-                  Text("Add",
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13)),
+                  Text(
+                    "Add",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -351,7 +372,7 @@ class _WaterAddSheet extends StatefulWidget {
 
 class _WaterAddSheetState extends State<_WaterAddSheet> {
   static const _presets = [150.0, 250.0, 330.0, 500.0, 750.0, 1000.0];
-  static const _labels  = ['150ml', '250ml', '330ml', '500ml', '750ml', '1L'];
+  static const _labels = ['150ml', '250ml', '330ml', '500ml', '750ml', '1L'];
 
   double _custom = 250;
   double? _selected = 250;
@@ -387,9 +408,10 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
           const Text(
             "How much did you drink?",
             style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold),
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -412,33 +434,33 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 10),
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color:
-                        sel ? Colors.blue : const Color(0xFF1C2130),
+                    color: sel ? Colors.blue : const Color(0xFF1C2130),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: sel
                           ? Colors.blue
-                          : Colors.white.withOpacity(0.08),
+                          : Colors.white.withValues(alpha: 0.08),
                     ),
                     boxShadow: sel
                         ? [
                             BoxShadow(
-                              color: Colors.blue.withOpacity(0.25),
+                              color: Colors.blue.withValues(alpha: 0.25),
                               blurRadius: 8,
-                            )
+                            ),
                           ]
                         : [],
                   ),
                   child: Text(
                     _labels[i],
                     style: TextStyle(
-                        color: sel ? Colors.white : Colors.white60,
-                        fontWeight: sel
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                        fontSize: 13),
+                      color: sel ? Colors.white : Colors.white60,
+                      fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               );
@@ -450,17 +472,20 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
           // Custom slider
           Row(
             children: [
-              const Text("Custom",
-                  style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const Text(
+                "Custom",
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
               const Spacer(),
               Text(
                 _custom >= 1000
                     ? "${(_custom / 1000).toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '')}L"
                     : "${_custom.toInt()}ml",
                 style: const TextStyle(
-                    color: Colors.blue,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13),
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -468,12 +493,11 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
           SliderTheme(
             data: SliderThemeData(
               trackHeight: 4,
-              thumbShape:
-                  const RoundSliderThumbShape(enabledThumbRadius: 10),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
               activeTrackColor: Colors.blue,
-              inactiveTrackColor: Colors.white.withOpacity(0.1),
+              inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
               thumbColor: Colors.blue,
-              overlayColor: Colors.blue.withOpacity(0.12),
+              overlayColor: Colors.blue.withValues(alpha: 0.12),
             ),
             child: Slider(
               value: _custom,
@@ -502,12 +526,15 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               child: Text(
                 "Add ${_custom.toInt()}ml",
                 style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.bold),
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -533,19 +560,24 @@ class _StatCard extends StatelessWidget {
           colors: [Color(0xFF1A1F2E), Color(0xFF111522)],
         ),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withOpacity(0.05)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: const TextStyle(color: Colors.white54, fontSize: 13)),
+          Text(
+            title,
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
+          ),
           const SizedBox(height: 8),
-          Text(value,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ],
       ),
     );
@@ -623,11 +655,13 @@ class _MealCard extends StatelessWidget {
           colors: [Color(0xFF1A1F2E), Color(0xFF111522)],
         ),
         borderRadius: BorderRadius.circular(32),
-        border:
-            Border.all(color: Colors.orange.withOpacity(0.15), width: 1.2),
+        border: Border.all(
+          color: Colors.orange.withValues(alpha: 0.15),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.orange.withOpacity(0.12),
+            color: Colors.orange.withValues(alpha: 0.12),
             blurRadius: 24,
             spreadRadius: 2,
             offset: const Offset(0, 10),
@@ -653,19 +687,23 @@ class _MealCard extends StatelessWidget {
                 left: 16,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 8),
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.7),
+                    color: Colors.black.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                        color: Colors.orange.withOpacity(0.2)),
+                      color: Colors.orange.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Text(
                     meal.level,
                     style: TextStyle(
-                        color: Colors.orange[400],
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold),
+                      color: Colors.orange[400],
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -679,24 +717,30 @@ class _MealCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(meal.name,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold)),
+                      child: Text(
+                        meal.name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.15),
+                        color: Colors.orange.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Text(
                         "${meal.calories} kcal",
                         style: TextStyle(
-                            color: Colors.orange[400],
-                            fontWeight: FontWeight.bold),
+                          color: Colors.orange[400],
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ],
@@ -705,15 +749,16 @@ class _MealCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                        child: _MacroBox(
-                            label: "PROTEIN", value: meal.protein)),
+                      child: _MacroBox(label: "PROTEIN", value: meal.protein),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
-                        child:
-                            _MacroBox(label: "CARBS", value: meal.carbs)),
+                      child: _MacroBox(label: "CARBS", value: meal.carbs),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
-                        child: _MacroBox(label: "FATS", value: meal.fats)),
+                      child: _MacroBox(label: "FATS", value: meal.fats),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -726,15 +771,17 @@ class _MealCard extends StatelessWidget {
                       foregroundColor: Colors.white,
                       elevation: 10,
                       shadowColor: Colors.orange,
-                      padding:
-                          const EdgeInsets.symmetric(vertical: 18),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18)),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
                     ),
                     child: const Text(
                       "Add To Meal Plan",
                       style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold),
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -761,22 +808,28 @@ class _MacroBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF0D111B),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.04)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
       ),
       child: Column(
         children: [
-          Text(label,
-              style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 10,
-                  letterSpacing: 1,
-                  fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 10,
+              letterSpacing: 1,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(value,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ],
       ),
     );

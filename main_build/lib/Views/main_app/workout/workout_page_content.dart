@@ -226,7 +226,7 @@ class _WorkoutPageContentState extends State<WorkoutPageContent> {
                               if (confirm == true && mounted) {
                                 await LocalPlanService.deletePlan(index);
                                 await _loadData();
-                                if (mounted) {
+                                if (pageContext.mounted) {
                                   ScaffoldMessenger.of(
                                     pageContext,
                                   ).showSnackBar(

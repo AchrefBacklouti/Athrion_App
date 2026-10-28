@@ -1001,7 +1001,7 @@ class _EditPlanPageState extends State<EditPlanPage> {
                   } else {
                     await LocalPlanService.savePlan(plan);
                   }
-                  if (mounted) {
+                  if (context.mounted) {
                     final messenger = ScaffoldMessenger.of(context);
                     Navigator.pop(context, true);
                     messenger.showSnackBar(

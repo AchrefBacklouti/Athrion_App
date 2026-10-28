@@ -16,7 +16,11 @@ import 'package:url_launcher/url_launcher.dart';
 // Plan detail bottom sheet
 // ─────────────────────────────────────────────
 class PlanDetailSheet extends StatefulWidget {
-  const PlanDetailSheet({super.key, required this.plan, required this.onPlanAdded});
+  const PlanDetailSheet({
+    super.key,
+    required this.plan,
+    required this.onPlanAdded,
+  });
   final WorkoutPlan plan;
   final VoidCallback onPlanAdded;
 
@@ -197,9 +201,9 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
                     GestureDetector(
                       onTap: plan.creditUrl != null
                           ? () => launchUrl(
-                                Uri.parse(plan.creditUrl!),
-                                mode: LaunchMode.externalApplication,
-                              )
+                              Uri.parse(plan.creditUrl!),
+                              mode: LaunchMode.externalApplication,
+                            )
                           : null,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -214,13 +218,18 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.person_outline,
-                                size: 14, color: c.textMuted),
+                            Icon(
+                              Icons.person_outline,
+                              size: 14,
+                              color: c.textMuted,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'Credit: ',
                               style: TextStyle(
-                                  color: c.textMuted, fontSize: 12),
+                                color: c.textMuted,
+                                fontSize: 12,
+                              ),
                             ),
                             Text(
                               plan.credit!,
@@ -237,8 +246,11 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
                             ),
                             if (plan.creditUrl != null) ...[
                               const SizedBox(width: 4),
-                              Icon(Icons.open_in_new,
-                                  size: 12, color: c.accent),
+                              Icon(
+                                Icons.open_in_new,
+                                size: 12,
+                                color: c.accent,
+                              ),
                             ],
                           ],
                         ),
@@ -276,111 +288,115 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
                       final selected = _selectedDays.contains(i);
                       return Stack(
                         children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          margin: const EdgeInsets.only(bottom: 10),
-                          decoration: BoxDecoration(
-                            color: selected ? c.accentSoft : c.surfaceRaised,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: selected ? c.accent : c.border,
-                              width: selected ? 1.5 : 1,
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: selected ? c.accentSoft : c.surfaceRaised,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected ? c.accent : c.border,
+                                width: selected ? 1.5 : 1,
+                              ),
                             ),
-                          ),
-                          child: Theme(
-                            data: Theme.of(
-                              context,
-                            ).copyWith(dividerColor: Colors.transparent),
-                            child: ExpansionTile(
-                              tilePadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 2,
-                              ),
-                              childrenPadding: const EdgeInsets.fromLTRB(
-                                14,
-                                0,
-                                14,
-                                12,
-                              ),
-                              leading: _selectingDays
-                                  ? AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 150,
-                                      ),
-                                      width: 22,
-                                      height: 22,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: selected
-                                            ? c.accent
-                                            : Colors.transparent,
-                                        border: Border.all(
-                                          color: selected ? c.accent : c.border,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                      child: selected
-                                          ? const Icon(
-                                              Icons.check,
-                                              color: Colors.black,
-                                              size: 14,
-                                            )
-                                          : null,
-                                    )
-                                  : null,
-                              title: Text(
-                                day.label,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                            child: Theme(
+                              data: Theme.of(
+                                context,
+                              ).copyWith(dividerColor: Colors.transparent),
+                              child: ExpansionTile(
+                                tilePadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 2,
                                 ),
-                              ),
-                              iconColor: c.textMuted,
-                              collapsedIconColor: c.textMuted,
-                              children: day.exercises
-                                  .map(
-                                    (ex) => Padding(
-                                      padding: const EdgeInsets.only(bottom: 6),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 5,
-                                            height: 5,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: c.accent,
-                                            ),
+                                childrenPadding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  0,
+                                  14,
+                                  12,
+                                ),
+                                leading: _selectingDays
+                                    ? AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 150,
+                                        ),
+                                        width: 22,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: selected
+                                              ? c.accent
+                                              : Colors.transparent,
+                                          border: Border.all(
+                                            color: selected
+                                                ? c.accent
+                                                : c.border,
+                                            width: 1.5,
                                           ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              ex,
-                                              style: TextStyle(
-                                                color: c.textSecondary,
-                                                fontSize: 13,
+                                        ),
+                                        child: selected
+                                            ? const Icon(
+                                                Icons.check,
+                                                color: Colors.black,
+                                                size: 14,
+                                              )
+                                            : null,
+                                      )
+                                    : null,
+                                title: Text(
+                                  day.label,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                iconColor: c.textMuted,
+                                collapsedIconColor: c.textMuted,
+                                children: day.exercises
+                                    .map(
+                                      (ex) => Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 6,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 5,
+                                              height: 5,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: c.accent,
                                               ),
                                             ),
-                                          ),
-                                        ],
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                ex,
+                                                style: TextStyle(
+                                                  color: c.textSecondary,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                  .toList(),
+                                    )
+                                    .toList(),
+                              ),
                             ),
                           ),
-                        ),
-                        if (_selectingDays)
-                          Positioned.fill(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => setState(() {
-                                selected
-                                    ? _selectedDays.remove(i)
-                                    : _selectedDays.add(i);
-                              }),
+                          if (_selectingDays)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => setState(() {
+                                  selected
+                                      ? _selectedDays.remove(i)
+                                      : _selectedDays.add(i);
+                                }),
+                              ),
                             ),
-                          ),
                         ],
                       );
                     }),

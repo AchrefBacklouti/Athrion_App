@@ -277,9 +277,7 @@ class _AchievementTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFF1a1726),
           border: Border.all(
-            color: unlocked
-                ? const Color(0xFF3a2f52)
-                : const Color(0xFF2a2733),
+            color: unlocked ? const Color(0xFF3a2f52) : const Color(0xFF2a2733),
           ),
           borderRadius: BorderRadius.circular(12),
         ),

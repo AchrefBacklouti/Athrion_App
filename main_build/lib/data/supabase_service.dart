@@ -627,14 +627,10 @@ class SupabaseService {
       // New DB format: {day_1: {name, exercises: [{name, sets, reps, rest}]}, day_2: ...}
       final sortedKeys = rawDays.keys.toList()
         ..sort((a, b) {
-          final aNum = int.tryParse(
-                a.toString().replaceAll(RegExp(r'\D'), ''),
-              ) ??
-              0;
-          final bNum = int.tryParse(
-                b.toString().replaceAll(RegExp(r'\D'), ''),
-              ) ??
-              0;
+          final aNum =
+              int.tryParse(a.toString().replaceAll(RegExp(r'\D'), '')) ?? 0;
+          final bNum =
+              int.tryParse(b.toString().replaceAll(RegExp(r'\D'), '')) ?? 0;
           return aNum.compareTo(bNum);
         });
 
@@ -689,7 +685,8 @@ class SupabaseService {
           : ((r['day_exercises'] as List?) ?? []),
       dayNames: dayNames.isNotEmpty
           ? dayNames
-          : ((r['day_names'] as List?)?.map((e) => e.toString()).toList() ?? []),
+          : ((r['day_names'] as List?)?.map((e) => e.toString()).toList() ??
+                []),
       selectedDays:
           (r['selected_days'] as List?)?.map((e) => e.toString()).toList() ??
           [],

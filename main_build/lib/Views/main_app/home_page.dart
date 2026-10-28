@@ -252,7 +252,9 @@ class _AiChatBubbleState extends State<_AiChatBubble>
     await Future.delayed(const Duration(milliseconds: 600));
     while (mounted && widget.hasUnread) {
       _shakeCtrl.forward(from: 0); // fire-and-forget; delay handles timing
-      await Future.delayed(const Duration(milliseconds: 4000)); // 700ms anim + 3.3s pause
+      await Future.delayed(
+        const Duration(milliseconds: 4000),
+      ); // 700ms anim + 3.3s pause
     }
     _loopActive = false;
   }
@@ -269,10 +271,7 @@ class _AiChatBubbleState extends State<_AiChatBubble>
       animation: _shakeCtrl,
       builder: (_, child) => Transform.scale(
         scale: _scaleAnim.value,
-        child: Transform.rotate(
-          angle: _rotateAnim.value,
-          child: child,
-        ),
+        child: Transform.rotate(angle: _rotateAnim.value, child: child),
       ),
       child: Container(
         width: 58,
@@ -362,8 +361,14 @@ class _DraggableChatBubbleState extends State<_DraggableChatBubble> {
                 }),
                 onPanUpdate: (d) => setState(() {
                   _pos = Offset(
-                    (_pos.dx + d.delta.dx).clamp(_edgePad, w - _size - _edgePad),
-                    (_pos.dy + d.delta.dy).clamp(_edgePad, h - _size - _bottomPad),
+                    (_pos.dx + d.delta.dx).clamp(
+                      _edgePad,
+                      w - _size - _edgePad,
+                    ),
+                    (_pos.dy + d.delta.dy).clamp(
+                      _edgePad,
+                      h - _size - _bottomPad,
+                    ),
                   );
                 }),
                 onPanEnd: (_) {
@@ -428,7 +433,10 @@ class _TopBar extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [AppTheme.accent, AppTheme.accent.withValues(alpha: 0.6)],
+                    colors: [
+                      AppTheme.accent,
+                      AppTheme.accent.withValues(alpha: 0.6),
+                    ],
                   ),
                 ),
                 alignment: Alignment.center,

@@ -67,6 +67,7 @@ class _EditDayPageState extends State<EditDayPage> {
       return;
     }
 
+    if (!mounted) return;
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const ExerciseVisibilityPage()),

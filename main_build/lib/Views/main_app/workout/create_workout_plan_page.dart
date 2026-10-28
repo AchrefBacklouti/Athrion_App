@@ -51,6 +51,7 @@ class _CreateWorkoutPlanPageState extends State<CreateWorkoutPlanPage> {
       return;
     }
 
+    if (!mounted) return;
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const ExerciseVisibilityPage()),

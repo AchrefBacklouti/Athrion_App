@@ -677,8 +677,6 @@ class _StartTrainPageState extends State<StartTrainPage> {
     final imagePath = _exercise['imagePath']?.toString();
     final imageUrl =
         _exercise['imageUrl']?.toString() ?? _exercise['gifUrl']?.toString();
-    final setsText = _exercise['sets']?.toString() ?? '-';
-    final restText = _exercise['rest']?.toString() ?? '-';
 
     return PopScope(
       canPop: false,
@@ -1239,89 +1237,6 @@ class _ExerciseSummary {
   bool get repsDecreased => afterReps < beforeReps;
   bool get kgImproved => afterKg > beforeKg;
   bool get kgDecreased => afterKg < beforeKg;
-}
-
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _InfoRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = _workoutPalette(context);
-    return Row(
-      children: [
-        Text(label, style: TextStyle(color: palette.textMuted, fontSize: 13)),
-        const Spacer(),
-        Text(
-          value,
-          style: TextStyle(
-            color: palette.textPrimary,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TrainInput extends StatelessWidget {
-  final String label;
-  final String hintText;
-  final TextInputType keyboardType;
-  final TextEditingController controller;
-
-  const _TrainInput({
-    required this.label,
-    required this.hintText,
-    required this.keyboardType,
-    required this.controller,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = _workoutPalette(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: palette.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          style: TextStyle(color: palette.textPrimary),
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: hintText,
-            hintStyle: TextStyle(color: palette.textMuted),
-            filled: true,
-            fillColor: palette.inputFill,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: palette.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: palette.accent),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _WorkoutColumnLabel extends StatelessWidget {
