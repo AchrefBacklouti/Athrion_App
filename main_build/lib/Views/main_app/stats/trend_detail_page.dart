@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/data/weight_log_service.dart';
+
+import 'log_weight_sheet.dart';
 
 // ─────────────────────────────────────────────
 // Scope enum
@@ -62,7 +66,105 @@ class TrendDataPoint {
   const TrendDataPoint({required this.date, required this.value});
 }
 
-// Synthetic data generator removed — app uses real data only.
+// ─────────────────────────────────────────────
+// Series
+// ─────────────────────────────────────────────
+const List<String> _mainLifts = ['bench', 'squat', 'deadlift'];
+
+/// Weigh-ins needed before the bodyweight line switches to the trend.
+const int kTrendMinPoints = 10;
+
+double? _maxOf(Map<String, dynamic> day, String lift) {
+  final raw = day['oneRepMaxes'];
+  final v = raw is Map ? raw[lift] : null;
+  return v is num && v > 0 ? v.toDouble() : null;
+}
+
+/// Estimated 1RM of [lift] on each workout day that has one.
+List<TrendDataPoint> liftSeries(List<Map<String, dynamic>> days, String lift) =>
+    [
+      for (final day in days)
+        if (_maxOf(day, lift) case final v?)
+          TrendDataPoint(date: day['date'] as DateTime, value: v),
+    ];
+
+/// Estimated total (bench + squat + deadlift) on each day one of them was
+/// trained. A lift keeps its last estimate until it's trained again (and
+/// uses its first one before that), so the total only moves when a lift
+/// does, instead of jumping between push, pull and leg days. Returns
+/// session volume instead (flag true) when no main lift was logged.
+(List<TrendDataPoint>, bool) overallStrengthSeries(
+  List<Map<String, dynamic>> days,
+) {
+  final first = <String, double>{};
+  for (final day in days) {
+    for (final lift in _mainLifts) {
+      if (_maxOf(day, lift) case final v?) first.putIfAbsent(lift, () => v);
+    }
+  }
+  if (first.isEmpty) return (_volumeSeries(days), true);
+
+  final current = Map.of(first);
+  final points = <TrendDataPoint>[];
+  for (final day in days) {
+    var changed = false;
+    for (final lift in first.keys) {
+      if (_maxOf(day, lift) case final v?) {
+        current[lift] = v;
+        changed = true;
+      }
+    }
+    if (!changed) continue;
+    points.add(
+      TrendDataPoint(
+        date: day['date'] as DateTime,
+        value: current.values.reduce((a, b) => a + b),
+      ),
+    );
+  }
+  return (points, false);
+}
+
+List<TrendDataPoint> _volumeSeries(List<Map<String, dynamic>> days) {
+  final points = <TrendDataPoint>[];
+  for (final day in days) {
+    var value = 0.0;
+    for (final s in (day['sessions'] as List?) ?? const []) {
+      if (s is! Map) continue;
+      for (final ex in (s['exercises'] as List?) ?? const []) {
+        if (ex is Map) value += (ex['volume'] as num?)?.toDouble() ?? 0;
+      }
+    }
+    // Days with only bodyweight or cardio work have no volume.
+    if (value > 0) {
+      points.add(TrendDataPoint(date: day['date'] as DateTime, value: value));
+    }
+  }
+  return points;
+}
+
+/// Horizontal position (0–1) of each point, by date. A lone point sits in
+/// the middle.
+List<double> chartXFractions(List<TrendDataPoint> data) {
+  if (data.length < 2) return [for (final _ in data) 0.5];
+  final start = data.first.date;
+  final span = data.last.date.difference(start).inHours;
+  if (span <= 0) {
+    return [for (var i = 0; i < data.length; i++) i / (data.length - 1)];
+  }
+  return [for (final d in data) d.date.difference(start).inHours / span];
+}
+
+/// Exponential moving average: the "trend weight" weight apps plot, so
+/// water swings don't hide the real direction.
+List<double> emaTrend(List<double> values, {double alpha = 0.2}) {
+  if (values.isEmpty) return const [];
+  // Start from the first few values, so one heavy first morning doesn't
+  // skew the start of the line.
+  final head = values.take(3);
+  var t = head.reduce((a, b) => a + b) / head.length;
+  return [for (final v in values) t += alpha * (v - t)];
+}
 
 // ─────────────────────────────────────────────
 // Page
@@ -92,9 +194,18 @@ class _TrendDetailPageState extends State<TrendDetailPage>
   late AnimationController _animCtrl;
   late Animation<double> _anim;
   List<TrendDataPoint> _data = [];
+
+  /// Smoothed values (bodyweight), same length as [_data], or null.
+  List<double>? _trend;
+
+  /// True when "Overall" fell back to volume (no main lifts logged).
+  bool _overallIsVolume = false;
   int? _hoverIndex;
 
   bool get _isStrength => widget.title == 'Strength';
+  bool get _isBodyweight => widget.title == 'Bodyweight';
+  String? get _fontFamily =>
+      Theme.of(context).textTheme.bodyMedium?.fontFamily;
   Color get _activeColor =>
       _isStrength ? exerciseByKey(_exerciseKey).color : widget.accentColor;
 
@@ -106,146 +217,89 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       duration: const Duration(milliseconds: 600),
     );
     _anim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic);
+    DailyTrackingService.workoutsChanged.addListener(_onDataChanged);
+    WeightLogService.changes.addListener(_onDataChanged);
     _reload();
+  }
+
+  int get _scopeDays => switch (_scope) {
+    GraphScope.month => 30,
+    GraphScope.threeMonths => 90,
+    GraphScope.sixMonths => 180,
+    GraphScope.year => 365,
+  };
+
+  // A workout or weigh-in saved while this page is open shows up at once.
+  void _onDataChanged() {
+    if (mounted) _reload();
   }
 
   void _reload() {
     setState(() => _hoverIndex = null);
 
-    if (widget.title == 'Bodyweight') {
-      // try to load local weight history for current user
-      SupabaseService.getCurrentUserProfile().then((profile) async {
-        if (!mounted) return;
-        if (profile == null) {
-          setState(() => _data = []);
-          _animCtrl.forward(from: 0);
-          return;
-        }
-        final history = await SupabaseService.getLocalWeightHistory(
-          profile.userId,
-          limit: _scope == GraphScope.month
-              ? 30
-              : _scope == GraphScope.threeMonths
-              ? 90
-              : _scope == GraphScope.sixMonths
-              ? 180
-              : 365,
-        );
-        if (!mounted) return;
-        setState(() {
-          _data = history
-              .map((r) => TrendDataPoint(date: r.date, value: r.weight))
-              .toList();
-        });
-        _animCtrl.forward(from: 0);
+    if (_isBodyweight) {
+      // Filtered by date (not by number of entries), works without an
+      // account, one point per day.
+      setState(() {
+        _data = [
+          for (final e in WeightLogService.history(days: _scopeDays))
+            TrendDataPoint(date: e.date, value: e.weight),
+        ];
+        // Daily weight swings with water and food; with enough weigh-ins
+        // the line shows the smoothed trend and the raw values as dots.
+        _trend = _data.length >= kTrendMinPoints
+            ? emaTrend([for (final d in _data) d.value])
+            : null;
       });
+      _animCtrl.forward(from: 0);
       return;
     }
 
-    if (widget.title == 'Strength') {
-      final days = switch (_scope) {
-        GraphScope.month => 30,
-        GraphScope.threeMonths => 90,
-        GraphScope.sixMonths => 180,
-        GraphScope.year => 365,
-      };
-      final workoutDays = DailyTrackingService.getWorkoutDays(days: days);
-      final points = <TrendDataPoint>[];
-      for (final day in workoutDays) {
-        if (_exerciseKey != 'Overall') {
-          final rawMaxes = day['oneRepMaxes'];
-          final maxes = rawMaxes is Map
-              ? rawMaxes.map((key, value) => MapEntry(key.toString(), value))
-              : const <String, dynamic>{};
-          final value = (maxes[_exerciseKey.toLowerCase()] as num?)?.toDouble();
-          if (value != null && value > 0) {
-            points.add(
-              TrendDataPoint(date: day['date'] as DateTime, value: value),
-            );
-          }
-          continue;
-        }
-        var value = 0.0;
-        final sessions = (day['sessions'] as List?) ?? const [];
-        for (final rawSession in sessions) {
-          if (rawSession is! Map) continue;
-          final session = Map<String, dynamic>.from(rawSession);
-          final exercises = (session['exercises'] as List?) ?? const [];
-          for (final rawExercise in exercises) {
-            if (rawExercise is! Map) continue;
-            final exercise = Map<String, dynamic>.from(rawExercise);
-            final name = exercise['name']?.toString().toLowerCase() ?? '';
-            if (_exerciseKey == 'Overall' ||
-                name.contains(_exerciseKey.toLowerCase())) {
-              value += (exercise['volume'] as num?)?.toDouble() ?? 0.0;
-            }
-          }
-        }
-        points.add(TrendDataPoint(date: day['date'] as DateTime, value: value));
-      }
-      setState(() => _data = points);
+    if (_isStrength) {
+      final days = DailyTrackingService.getWorkoutDays(days: _scopeDays);
+      final (points, isVolume) = _exerciseKey == 'Overall'
+          ? overallStrengthSeries(days)
+          : (liftSeries(days, _exerciseKey.toLowerCase()), false);
+      setState(() {
+        _data = points;
+        _trend = null;
+        _overallIsVolume = isVolume;
+      });
     } else {
-      setState(() => _data = []);
+      setState(() {
+        _data = [];
+        _trend = null;
+      });
     }
     _animCtrl.forward(from: 0);
   }
 
+  /// Small line under the headline number saying what's plotted.
+  String get _caption {
+    if (_isBodyweight) {
+      return _trend == null ? 'Weigh-ins' : 'Line: trend weight';
+    }
+    if (!_isStrength) return '';
+    if (_exerciseKey != 'Overall') return 'Estimated 1RM';
+    return _overallIsVolume
+        ? 'Training volume per workout'
+        : 'Est. 1RM total: bench + squat + deadlift';
+  }
+
   @override
   void dispose() {
+    DailyTrackingService.workoutsChanged.removeListener(_onDataChanged);
+    WeightLogService.changes.removeListener(_onDataChanged);
     _animCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _onEditWeight() async {
-    final profile = await SupabaseService.getCurrentUserProfile();
-    if (profile == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No user profile available')),
-      );
-      return;
-    }
-
-    final initial = _data.isNotEmpty ? _data.last.value.toString() : '';
-    final controller = TextEditingController(text: initial);
-
-    if (!mounted) return;
-    final result = await showDialog<double?>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Update weight'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(hintText: 'Weight in kg'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final v = double.tryParse(controller.text);
-              Navigator.of(ctx).pop(v);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (result == null) return;
-    await SupabaseService.addLocalWeightRecord(
-      userId: profile.userId,
-      weight: result,
-      recordedAt: DateTime.now(),
-    );
-    if (!mounted) return;
+  Future<void> _onLogWeight() async {
+    final saved = await showLogWeightSheet(context, accent: _activeColor);
+    if (!saved || !mounted) return;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Weight saved')));
-    _reload();
   }
 
   double get _minVal => _data.isEmpty
@@ -254,8 +308,15 @@ class _TrendDetailPageState extends State<TrendDetailPage>
   double get _maxVal => _data.isEmpty
       ? 1
       : _data.map((d) => d.value).reduce((a, b) => a > b ? a : b);
-  double get _change =>
-      _data.length < 2 ? 0 : _data.last.value - _data.first.value;
+
+  /// From the trend line when there is one, so a single heavy morning
+  /// doesn't flip the sign.
+  double get _change {
+    if (_data.length < 2) return 0;
+    final t = _trend;
+    return t != null ? t.last - t.first : _data.last.value - _data.first.value;
+  }
+
   String get _changeLabel {
     final c = _change;
     return '${c >= 0 ? '+' : ''}${c.toStringAsFixed(1)} ${widget.unit}';
@@ -282,6 +343,10 @@ class _TrendDetailPageState extends State<TrendDetailPage>
             _buildXAxisLabels(),
             const SizedBox(height: 20),
             _buildStatRow(),
+            if (_isBodyweight) ...[
+              const SizedBox(height: 14),
+              _buildLogWeightButton(),
+            ],
             const SizedBox(height: 24),
           ],
         ),
@@ -347,54 +412,42 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 250),
-                style: TextStyle(
-                  color: _activeColor,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
-                child: Text(
-                  hasData
-                      ? '${current!.toStringAsFixed(1)} ${widget.unit}'
-                      : '—',
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Text(
-                    _scope.fullLabel,
-                    style: const TextStyle(
-                      color: Color(0xFF7a6e90),
-                      fontSize: 12,
-                    ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 250),
+                  style: TextStyle(
+                    // The theme's font (null = platform default).
+                    fontFamily: _fontFamily,
+                    color: _activeColor,
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
                   ),
-                  if (widget.title == 'Bodyweight') ...[
-                    const SizedBox(width: 8),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(36, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      onPressed: _onEditWeight,
-                      icon: Icon(Icons.edit, size: 14, color: _activeColor),
-                      label: Text(
-                        'Edit',
-                        style: TextStyle(color: _activeColor, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+                  child: Text(
+                    hasData
+                        ? '${current!.toStringAsFixed(1)} ${widget.unit}'
+                        : '—',
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _caption.isEmpty
+                      ? _scope.fullLabel
+                      : '${_scope.fullLabel} · $_caption',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF7a6e90),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
@@ -559,10 +612,22 @@ class _TrendDetailPageState extends State<TrendDetailPage>
             border: Border.all(color: const Color(0xFF2a2733)),
           ),
           child: Center(
-            child: Text(
-              'No data yet — update weight in Settings or add entries',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _activeColor.withValues(alpha: 0.9)),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                _isBodyweight
+                    ? 'No weigh-ins in this period yet.\n'
+                          'Tap "Log weight" to add one.'
+                    : _isStrength && _exerciseKey != 'Overall'
+                    ? 'No $_exerciseKey sets in this period yet.\n'
+                          'Finish a workout with it (and tick your sets) '
+                          'to see it here.'
+                    : 'No workouts in this period yet.\n'
+                          'Finish a workout and tick your sets to see '
+                          'it here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _activeColor.withValues(alpha: 0.9)),
+              ),
             ),
           ),
         ),
@@ -580,12 +645,19 @@ class _TrendDetailPageState extends State<TrendDetailPage>
           child: CustomPaint(
             painter: _ChartPainter(
               data: _data,
+              trend: _trend,
+              minSpan: _isStrength
+                  ? _maxVal * 0.15
+                  : _isBodyweight
+                  ? (widget.unit == 'lbs' ? 6.6 : 3.0)
+                  : 0,
               progress: _anim.value,
               accentColor: _activeColor,
               hoverIndex: _hoverIndex,
               minVal: _minVal,
               maxVal: _maxVal,
               unit: widget.unit,
+              fontFamily: _fontFamily,
             ),
             child: const SizedBox.expand(),
           ),
@@ -596,11 +668,14 @@ class _TrendDetailPageState extends State<TrendDetailPage>
 
   void _onInteract(Offset pos) {
     if (_data.isEmpty) return;
-    final width = context.size?.width ?? 300;
-    final idx = ((pos.dx / (width - 40)) * (_data.length - 1)).round().clamp(
-      0,
-      _data.length - 1,
-    );
+    // Nearest point by date (points are spaced by date, not index).
+    final width = (context.size?.width ?? 300) - 40;
+    final at = (pos.dx / width).clamp(0.0, 1.0);
+    final xs = chartXFractions(_data);
+    var idx = 0;
+    for (var i = 1; i < xs.length; i++) {
+      if ((xs[i] - at).abs() < (xs[idx] - at).abs()) idx = i;
+    }
     setState(() => _hoverIndex = idx);
   }
 
@@ -630,7 +705,14 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children:
-            [_data.first.date, _data[_data.length ~/ 2].date, _data.last.date]
+            [
+                  _data.first.date,
+                  // Middle of the time span, where the middle label sits.
+                  _data.first.date.add(
+                    _data.last.date.difference(_data.first.date) ~/ 2,
+                  ),
+                  _data.last.date,
+                ]
                 .map(
                   (d) => Text(
                     fmt(d),
@@ -644,6 +726,30 @@ class _TrendDetailPageState extends State<TrendDetailPage>
       ),
     );
   }
+
+  // ── Log weight (Bodyweight page) ──────────────
+  Widget _buildLogWeightButton() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: ElevatedButton.icon(
+        onPressed: _onLogWeight,
+        icon: const Icon(Icons.add_rounded, size: 20),
+        label: const Text(
+          'Log weight',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _activeColor,
+          foregroundColor: const Color(0xFF111015),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    ),
+  );
 
   // ── Bottom stat strip ─────────────────────────
   Widget _buildStatRow() {
@@ -682,6 +788,13 @@ class _TrendDetailPageState extends State<TrendDetailPage>
 // ─────────────────────────────────────────────
 class _ChartPainter extends CustomPainter {
   final List<TrendDataPoint> data;
+
+  /// Smoothed values drawn as the line (raw values become faint dots).
+  final List<double>? trend;
+
+  /// Smallest value range the y axis shows, so small steps (one plate,
+  /// a glass of water) don't fill the whole chart height.
+  final double minSpan;
   final double progress;
   final Color accentColor;
   final int? hoverIndex;
@@ -689,30 +802,39 @@ class _ChartPainter extends CustomPainter {
   final double maxVal;
   final String unit;
 
+  /// Font for the canvas-drawn labels (the ambient one).
+  final String? fontFamily;
+
   const _ChartPainter({
     required this.data,
+    this.trend,
+    this.minSpan = 0,
     required this.progress,
     required this.accentColor,
     required this.hoverIndex,
     required this.minVal,
     required this.maxVal,
     required this.unit,
+    this.fontFamily,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (data.isEmpty) return;
 
-    final range = (maxVal - minVal).clamp(0.001, double.infinity);
+    final range = math.max(maxVal - minVal, math.max(minSpan, 0.001));
+    final mid = (maxVal + minVal) / 2;
     final pad = range * 0.1;
-    final lo = minVal - pad;
-    final hi = maxVal + pad;
+    final lo = mid - range / 2 - pad;
+    final hi = mid + range / 2 + pad;
+    final xs = chartXFractions(data);
 
-    Offset pt(int i) {
-      final x = size.width * i / (data.length - 1).clamp(1, 99999);
-      final y = size.height * (1 - (data[i].value - lo) / (hi - lo));
-      return Offset(x, y);
-    }
+    double y(double v) => size.height * (1 - (v - lo) / (hi - lo));
+    // Spaced by date, so gaps (a missed week) look like gaps.
+    Offset pt(int i) => Offset(size.width * xs[i], y(data[i].value));
+    final line = trend;
+    Offset linePt(int i) =>
+        line == null ? pt(i) : Offset(size.width * xs[i], y(line[i]));
 
     final vis = ((data.length - 1) * progress).round() + 1;
 
@@ -726,7 +848,11 @@ class _ChartPainter extends CustomPainter {
     }
 
     // Y labels
-    const ls = TextStyle(color: Color(0xFF5a5070), fontSize: 10);
+    final ls = TextStyle(
+      color: const Color(0xFF5a5070),
+      fontSize: 10,
+      fontFamily: fontFamily,
+    );
     for (int i = 0; i <= 4; i++) {
       final frac = i / 4;
       final val = lo + (hi - lo) * (1 - frac);
@@ -737,41 +863,61 @@ class _ChartPainter extends CustomPainter {
       tp.paint(canvas, Offset(0, size.height * frac - 8));
     }
 
-    if (vis < 2) return;
-
-    // Smooth path
-    final path = Path()..moveTo(pt(0).dx, pt(0).dy);
-    for (int i = 1; i < vis; i++) {
-      final a = pt(i - 1), b = pt(i);
-      final cx = (a.dx + b.dx) / 2;
-      path.cubicTo(cx, a.dy, cx, b.dy, b.dx, b.dy);
+    // Raw weigh-ins under the trend line.
+    if (line != null) {
+      final raw = Paint()..color = accentColor.withValues(alpha: 0.35);
+      for (int i = 0; i < vis; i++) {
+        canvas.drawCircle(pt(i), 2.2, raw);
+      }
     }
 
-    // Fill
-    final lastPt = pt(vis - 1);
-    canvas.drawPath(
-      Path.from(path)
-        ..lineTo(lastPt.dx, size.height)
-        ..lineTo(0, size.height)
-        ..close(),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [accentColor.withValues(alpha: 0.28), Colors.transparent],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
-    );
+    if (vis >= 2) {
+      // Smooth path
+      final path = Path()..moveTo(linePt(0).dx, linePt(0).dy);
+      for (int i = 1; i < vis; i++) {
+        final a = linePt(i - 1), b = linePt(i);
+        final cx = (a.dx + b.dx) / 2;
+        path.cubicTo(cx, a.dy, cx, b.dy, b.dx, b.dy);
+      }
 
-    // Line
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = accentColor
-        ..strokeWidth = 2.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+      // Fill
+      final lastPt = linePt(vis - 1);
+      canvas.drawPath(
+        Path.from(path)
+          ..lineTo(lastPt.dx, size.height)
+          ..lineTo(linePt(0).dx, size.height)
+          ..close(),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [accentColor.withValues(alpha: 0.28), Colors.transparent],
+          ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+      );
+
+      // Line
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = accentColor
+          ..strokeWidth = 2.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    // A dot per point (skipped when they'd crowd into a line), so single
+    // workouts and sparse data are visible.
+    if (line == null && data.length <= 60) {
+      final fill = Paint()..color = accentColor;
+      final hole = Paint()..color = const Color(0xFF111015);
+      final r = data.length == 1 ? 6.0 : 3.5;
+      for (int i = 0; i < vis; i++) {
+        canvas.drawCircle(pt(i), r, fill);
+        canvas.drawCircle(pt(i), r * 0.45, hole);
+      }
+    }
 
     // Hover scrubber
     if (hoverIndex != null && hoverIndex! < vis) {
@@ -824,6 +970,7 @@ class _ChartPainter extends CustomPainter {
             color: accentColor,
             fontSize: 11,
             fontWeight: FontWeight.w700,
+            fontFamily: fontFamily,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -856,7 +1003,8 @@ class _ChartPainter extends CustomPainter {
       old.progress != progress ||
       old.hoverIndex != hoverIndex ||
       old.data != data ||
-      old.accentColor != accentColor;
+      old.accentColor != accentColor ||
+      old.trend != trend;
 }
 
 // ─────────────────────────────────────────────

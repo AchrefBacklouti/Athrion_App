@@ -104,6 +104,12 @@ class MuscleRecoveryService {
 
   static Box<Map> get _box => Hive.box<Map>(_boxName);
 
+  /// Forgets every muscle's training state and today's check-in.
+  static Future<void> clear() async {
+    await _box.clear();
+    changes.value++;
+  }
+
   static RecoveryStatus statusFor(double recovery) {
     if (recovery >= recoveredThreshold) return RecoveryStatus.recovered;
     if (recovery >= recoveringThreshold) return RecoveryStatus.recovering;

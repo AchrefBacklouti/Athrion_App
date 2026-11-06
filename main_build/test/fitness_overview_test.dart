@@ -54,6 +54,8 @@ void main() {
     // The silhouette and toggle live only on the overview page now.
     expect(find.text('Fitness Overview'), findsOneWidget);
     expect(find.text('See how your muscles are doing'), findsOneWidget);
+    expect(find.text('Add test weight entry'), findsNothing);
+    expect(find.text('Recent Progress'), findsOneWidget);
     expect(find.byType(AnatomyView), findsNothing);
     expect(find.text('Recovery Overview:'), findsNothing);
 

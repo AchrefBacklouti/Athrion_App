@@ -173,4 +173,33 @@ void main() {
     expect(MuscleRecoveryService.allStates(), isEmpty);
     await closeHive(tester);
   });
+
+  testWidgets('with no sets ticked, offers to count them all', (tester) async {
+    await openWorkout(tester);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('kg-0-0')),
+        matching: find.byType(TextField),
+      ),
+      '100',
+    );
+    await settle(tester);
+
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(find.text('No sets ticked'), findsOneWidget);
+    await tester.tap(find.text('Count all sets'));
+    await settle(tester);
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+
+    await flushUntil(
+      tester,
+      () => DailyTrackingService.getWorkoutDays(days: 1).isNotEmpty,
+    );
+    final day = DailyTrackingService.getWorkoutDays(days: 1).single;
+    // RDL 100 × 1 → 125 kg deadlift estimate, so the set was counted.
+    expect((day['oneRepMaxes'] as Map)['deadlift'], closeTo(125, 0.001));
+    await closeHive(tester);
+  });
 }

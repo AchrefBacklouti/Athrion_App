@@ -213,6 +213,9 @@ class BodyMeasurementService {
     required Map<MeasureSite, List<double>> readings,
     double? bodyFatPercent,
     DateTime? date,
+
+    /// Marks generated sample data (see [removeMock]).
+    bool mock = false,
   }) async {
     final d = date ?? DailyTrackingService.trackingDate;
     final day = DateTime(d.year, d.month, d.day);
@@ -227,8 +230,33 @@ class BodyMeasurementService {
         date: day,
         readings: cleaned,
         bodyFatPercent: bodyFatPercent,
-      ).toMap(),
+      ).toMap()..addAll({if (mock) 'mock': true}),
     );
+    changes.value++;
+  }
+
+  static bool get hasMock => _box.values.any((v) => v['mock'] == true);
+
+  /// True if the user saved any measurements of their own.
+  static bool get hasReal => _box.values.any((v) => v['mock'] != true);
+
+  /// True if a session (real or sample) is stored for [date].
+  static bool hasSessionOn(DateTime date) =>
+      _box.containsKey(_key(DateTime(date.year, date.month, date.day)));
+
+  /// Deletes sample-data sessions.
+  static Future<void> removeMock() => _removeWhere(mock: true);
+
+  /// Deletes the user's own sessions, leaving only sample data.
+  static Future<void> removeReal() => _removeWhere(mock: false);
+
+  static Future<void> _removeWhere({required bool mock}) async {
+    final keys = [
+      for (final e in _box.toMap().entries)
+        if ((e.value['mock'] == true) == mock) e.key,
+    ];
+    if (keys.isEmpty) return;
+    await _box.deleteAll(keys);
     changes.value++;
   }
 

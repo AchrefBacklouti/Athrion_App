@@ -167,7 +167,15 @@ class _StartTrainPageState extends State<StartTrainPage> {
   }
 
   void _saveCurrentExerciseInputs() {
-    final lines = _currentRepLines();
+    _currentRepLines();
+    _saveInputsFor(_currentExercise);
+  }
+
+  void _saveInputsFor(int index) {
+    final lines = _repLinesByExercise[index];
+    if (lines == null || index >= widget.exercises.length) return;
+    final name = (widget.exercises[index]['name']?.toString() ?? 'Exercise')
+        .trim();
     final fields = <String, String>{
       'reps': lines.isNotEmpty ? lines.first.reps : '',
       'kg': lines.isNotEmpty ? lines.first.kg : '',
@@ -180,7 +188,57 @@ class _StartTrainPageState extends State<StartTrainPage> {
         'set${i + 1}_checked': lines[i].checked.toString(),
       });
     }
-    _inputs[_exerciseName] = fields;
+    _inputs[name] = fields;
+  }
+
+  int get _checkedSetCount => _repLinesByExercise.values.fold(
+    0,
+    (sum, lines) => sum + lines.where((l) => l.checked).length,
+  );
+
+  /// Only ticked sets count toward stats and graphs. If nothing at all is
+  /// ticked, the user probably doesn't use the checkboxes: offer to count
+  /// every set with reps instead of saving an empty workout.
+  Future<void> _offerToCountUntickedSets() async {
+    if (_checkedSetCount > 0) return;
+    final palette = _workoutPalette(context);
+    final countAll = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: palette.surface,
+        title: Text(
+          'No sets ticked',
+          style: TextStyle(color: palette.textPrimary),
+        ),
+        content: Text(
+          'Only ticked sets count toward your stats and graphs, so this '
+          'workout would show up empty. Count all sets as entered?',
+          style: TextStyle(color: palette.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep as is'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Count all sets'),
+          ),
+        ],
+      ),
+    );
+    if (countAll != true || !mounted) return;
+    setState(() {
+      for (final entry in _repLinesByExercise.entries) {
+        final lines = entry.value;
+        for (var i = 0; i < lines.length; i++) {
+          if (_parseRepsValue(lines[i].reps) > 0) {
+            lines[i] = lines[i].copyWith(checked: true);
+          }
+        }
+        _saveInputsFor(entry.key);
+      }
+    });
   }
 
   String _formatTimer(int totalSeconds) {
@@ -237,6 +295,9 @@ class _StartTrainPageState extends State<StartTrainPage> {
     final total = widget.exercises.length;
 
     if (_currentExercise == total - 1) {
+      _saveCurrentExerciseInputs();
+      await _offerToCountUntickedSets();
+      if (!mounted) return;
       final shouldContinue = await _showCompletionSummary();
       if (!shouldContinue || !mounted) return;
       _saveAndExit(completed: true);

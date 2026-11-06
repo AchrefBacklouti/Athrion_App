@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/Controllers/user_provider.dart';
-import 'package:main_build/data/supabase_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
+import 'package:main_build/data/progress_stats.dart';
+import 'package:main_build/data/weight_log_service.dart';
 import 'package:main_build/Theme/theme_scope.dart';
 import 'athlete_page.dart';
 import 'trend_detail_page.dart';
@@ -62,101 +64,32 @@ class _StatsPageContentState extends State<StatsPageContent> {
 
   void _openAthleteProfile() => openAthleteProfile(context);
 
-  Future<void> _showAddWeightEntryDialog() async {
-    final profile = UserProvider.instance.userProfile;
-    if (profile == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('No profile loaded yet.')));
-      return;
+  static String _strengthTrendText() {
+    final pct = strengthChangePercent();
+    if (pct != null) {
+      return '${pct >= 0 ? '+' : '−'}${pct.abs().toStringAsFixed(1)}% '
+          'last month';
     }
-
-    final weightCtrl = TextEditingController(
-      text: profile.weight?.toStringAsFixed(1) ?? '',
-    );
-    DateTime selectedDate = DateTime.now();
-
-    final shouldAdd = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            return AlertDialog(
-              title: const Text('Add test weight entry'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: weightCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(labelText: 'Weight'),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Date: ${selectedDate.toLocal().toString().split(' ').first}',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: dialogContext,
-                            initialDate: selectedDate,
-                            firstDate: DateTime(1900),
-                            lastDate: DateTime.now(),
-                          );
-                          if (picked != null) {
-                            setDialogState(() => selectedDate = picked);
-                          }
-                        },
-                        child: const Text('Pick date'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: const Text('Add'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (shouldAdd != true || !mounted) return;
-
-    final parsedWeight = double.tryParse(weightCtrl.text.trim());
-    if (parsedWeight == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Enter a valid weight.')));
-      return;
+    if (DailyTrackingService.getWorkoutDays(days: 30).isNotEmpty) {
+      return 'Log bench, squat or deadlift to track strength';
     }
+    return 'Finish a workout to start tracking';
+  }
 
-    await SupabaseService.addLocalWeightRecord(
-      userId: profile.userId,
-      weight: parsedWeight,
-      weightUnit: profile.weightUnit ?? 'kg',
-      recordedAt: selectedDate,
-    );
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Test weight entry added.')));
-    setState(() {});
+  static String _weightTrendText(double? profileWeight) {
+    final unit = WeightLogService.unit;
+    final history = WeightLogService.history(days: 28);
+    if (history.isEmpty) {
+      return profileWeight != null
+          ? 'Profile: ${profileWeight.toStringAsFixed(1)} $unit · tap to log'
+          : 'Tap to log your weight';
+    }
+    final current = history.last.weight;
+    final text = 'Current: ${current.toStringAsFixed(1)} $unit';
+    if (history.length < 2) return text;
+    final change = current - history.first.weight;
+    return '$text · ${change >= 0 ? '+' : '−'}'
+        '${change.abs().toStringAsFixed(1)} $unit in 4 weeks';
   }
 
   @override
@@ -167,13 +100,19 @@ class _StatsPageContentState extends State<StatsPageContent> {
     final c = context.colors;
 
     return AnimatedBuilder(
-      animation: UserProvider.instance,
+      // Rebuild when a workout or weigh-in is saved, not just the profile.
+      animation: Listenable.merge([
+        UserProvider.instance,
+        DailyTrackingService.workoutsChanged,
+        WeightLogService.changes,
+      ]),
       builder: (context, _) {
         final profile = UserProvider.instance.userProfile;
         final goalText = profile?.goal ?? 'Set your goal in onboarding';
         final nameText = profile?.fullName.isNotEmpty == true
             ? profile!.fullName
             : 'Ash';
+        final weightUnit = WeightLogService.unit;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 22),
@@ -205,20 +144,11 @@ class _StatsPageContentState extends State<StatsPageContent> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: OutlinedButton.icon(
-                        onPressed: _showAddWeightEntryDialog,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add test weight entry'),
-                      ),
-                    ),
                     const SizedBox(height: 12),
                     _TrendCard(
                       themeColors: c,
                       title: 'Strength',
-                      trend: '+8% last month',
+                      trend: _strengthTrendText(),
                       icon: Icons.trending_up,
                       unit: 'kg',
                       accentColor: const Color(0xFF4CAF50),
@@ -233,15 +163,13 @@ class _StatsPageContentState extends State<StatsPageContent> {
                     _TrendCard(
                       themeColors: c,
                       title: 'Bodyweight',
-                      trend: profile?.weight != null
-                          ? 'Current: ${profile!.weight!.toStringAsFixed(1)} ${profile.weightUnit ?? 'kg'}'
-                          : '-1.2 kg over 4 weeks',
+                      trend: _weightTrendText(profile?.weight),
                       icon: Icons.monitor_weight,
-                      unit: 'kg',
+                      unit: weightUnit,
                       accentColor: const Color(0xFFFF9800),
                       onTap: () => _openTrendDetail(
                         title: 'Bodyweight',
-                        unit: 'kg',
+                        unit: weightUnit,
                         accentColor: const Color(0xFFFF9800),
                         icon: Icons.monitor_weight,
                       ),
@@ -492,6 +420,7 @@ class _ProgressList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final progress = liftProgress();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -503,25 +432,47 @@ class _ProgressList extends StatelessWidget {
             fontWeight: FontWeight.bold,
           ),
         ),
+        const SizedBox(height: 4),
+        Text(
+          'Estimated 1RM, last 30 days',
+          style: TextStyle(color: c.textMuted, fontSize: 12),
+        ),
         const SizedBox(height: 10),
         Container(
+          width: double.infinity,
           decoration: BoxDecoration(
             color: c.surface,
             border: Border.all(color: c.border),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Column(
-            children: [
-              _ProgressRow(label: 'Bench press', value: '+5 kg', trend: 'Up'),
-              _ProgressRow(label: 'Squat', value: '+7 kg', trend: 'Up'),
-              _ProgressRow(label: 'Deadlift', value: '+4 kg', trend: 'Up'),
-              _ProgressRow(
-                label: 'Pull-ups',
-                value: '+3 reps',
-                trend: 'Steady',
-              ),
-            ],
-          ),
+          child: progress.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    'Finish a workout with bench press, squat or deadlift '
+                    'to see your progress here.',
+                    style: TextStyle(color: c.textSecondary, fontSize: 13),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (final p in progress)
+                      _ProgressRow(
+                        label: p.label,
+                        value: p.points < 2
+                            ? '${p.last.toStringAsFixed(1)} kg'
+                            : '${p.change >= 0 ? '+' : '−'}'
+                                  '${p.change.abs().toStringAsFixed(1)} kg',
+                        trend: p.points < 2
+                            ? 'New'
+                            : p.change > 0.5
+                            ? 'Up'
+                            : p.change < -0.5
+                            ? 'Down'
+                            : 'Steady',
+                      ),
+                  ],
+                ),
         ),
       ],
     );
@@ -540,6 +491,12 @@ class _ProgressRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final isUp = trend == 'Up';
+    final isDown = trend == 'Down';
+    final color = isUp
+        ? const Color(0xFF4CAF50)
+        : isDown
+        ? const Color(0xFFE53935)
+        : const Color(0xFFFF9800);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -558,8 +515,8 @@ class _ProgressRow extends StatelessWidget {
           ),
           Text(
             value,
-            style: const TextStyle(
-              color: Color(0xFF4CAF50),
+            style: TextStyle(
+              color: color,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
@@ -567,8 +524,12 @@ class _ProgressRow extends StatelessWidget {
           Row(
             children: [
               Icon(
-                isUp ? Icons.arrow_upward : Icons.remove,
-                color: isUp ? const Color(0xFF4CAF50) : const Color(0xFFFF9800),
+                isUp
+                    ? Icons.arrow_upward
+                    : isDown
+                    ? Icons.arrow_downward
+                    : Icons.remove,
+                color: color,
                 size: 16,
               ),
               const SizedBox(width: 6),

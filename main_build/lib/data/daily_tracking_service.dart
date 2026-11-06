@@ -179,6 +179,9 @@ class DailyTrackingService {
     /// `PlanCategory.name` of the plan (e.g. 'cardio'), if it has one.
     String? planCategory,
 
+    /// Marks generated sample data, so [removeMockWorkouts] can drop it.
+    bool mock = false,
+
     /// When the workout finished. Defaults to the tracking date at the
     /// current time of day.
     DateTime? completedAt,
@@ -256,6 +259,7 @@ class DailyTrackingService {
       'exercises': exercises,
       'completedAt': finishedAt.toIso8601String(),
       if (planCategory != null) 'planCategory': planCategory,
+      if (mock) 'mock': true,
     });
 
     final merged = _readMaxes(current);
@@ -269,6 +273,77 @@ class DailyTrackingService {
       'oneRepMaxes': merged,
     });
     workoutsChanged.value++;
+  }
+
+  /// True if [date] already has a workout that isn't sample data.
+  static bool hasRealWorkoutOn(DateTime date) {
+    final raw = Hive.box<Map>(_workoutBoxName).get(_dateKey(date));
+    final sessions = raw?['sessions'];
+    if (sessions is! List) return false;
+    return sessions.any((s) => s is Map && s['mock'] != true);
+  }
+
+  /// True if any sample-data workout is stored.
+  static bool get hasMockWorkouts => Hive.box<Map>(_workoutBoxName).values.any(
+    (day) =>
+        day['sessions'] is List &&
+        (day['sessions'] as List).any((s) => s is Map && s['mock'] == true),
+  );
+
+  /// True if [date] has any workout stored, sample data included.
+  static bool hasWorkoutOn(DateTime date) {
+    final sessions = Hive.box<Map>(
+      _workoutBoxName,
+    ).get(_dateKey(date))?['sessions'];
+    return sessions is List && sessions.isNotEmpty;
+  }
+
+  /// Deletes sample-data sessions; days left empty are removed. A day's
+  /// 1RMs are rebuilt from the sessions that remain.
+  static Future<void> removeMockWorkouts() => _removeSessions(mock: true);
+
+  /// Deletes every workout that ISN'T sample data (and old-format days),
+  /// leaving only the samples.
+  static Future<void> removeRealWorkouts() => _removeSessions(mock: false);
+
+  static Future<void> _removeSessions({required bool mock}) async {
+    final box = Hive.box<Map>(_workoutBoxName);
+    var changed = false;
+    for (final key in box.keys.toList()) {
+      final day = Map<String, dynamic>.from(box.get(key) ?? const {});
+      final sessions = day['sessions'];
+      if (sessions is! List) {
+        // Days saved before sessions existed are real data.
+        if (!mock) {
+          await box.delete(key);
+          changed = true;
+        }
+        continue;
+      }
+      final kept = [
+        for (final s in sessions)
+          if (s is Map && (s['mock'] == true) != mock) s,
+      ];
+      if (kept.length == sessions.length) continue;
+      changed = true;
+      if (kept.isEmpty) {
+        await box.delete(key);
+        continue;
+      }
+      final maxes = <String, double>{};
+      for (final s in kept) {
+        for (final ex in (s['exercises'] as List?) ?? const []) {
+          if (ex is! Map) continue;
+          final e1rm = (ex['e1rm'] as num?)?.toDouble();
+          final match = _matchLift(ex['name']?.toString() ?? '');
+          if (e1rm == null || match == null) continue;
+          final v = e1rm / match.$2;
+          if (v > (maxes[match.$1] ?? 0)) maxes[match.$1] = v;
+        }
+      }
+      await box.put(key, {...day, 'sessions': kept, 'oneRepMaxes': maxes});
+    }
+    if (changed) workoutsChanged.value++;
   }
 
   /// Every recorded workout day, oldest first.
