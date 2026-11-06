@@ -20,8 +20,8 @@ class WeightLogService {
   static const String boxName = 'weight_history';
   static const String localKey = 'local';
 
-  /// Sample weigh-ins live under their own key (see MockDataService).
-  static const String mockKey = '__mock__';
+  /// Where development builds stored sample weigh-ins (now only deleted).
+  static const String _legacyMockKey = '__mock__';
   static const double _lbsPerKg = 2.20462;
 
   static final ValueNotifier<int> changes = ValueNotifier<int>(0);
@@ -55,25 +55,18 @@ class WeightLogService {
 
   /// One entry per day (the latest logged), oldest first, in [unit].
   /// [days] limits it to the last N days up to the tracking date.
-  /// [includeMock] adds sample weigh-ins on days the user hasn't logged.
-  static List<WeightEntry> history({int? days, bool includeMock = true}) {
+  static List<WeightEntry> history({int? days}) {
     final byDay = <DateTime, (DateTime, double)>{};
-    void addAll(String key, {bool onlyNewDays = false}) {
-      for (final m in _raw(key)) {
-        final at = DateTime.tryParse(m['recorded_at']?.toString() ?? '');
-        final w = (m['weight'] as num?)?.toDouble();
-        if (at == null || w == null || w <= 0) continue;
-        final day = _day(at);
-        if (onlyNewDays && byDay.containsKey(day)) continue;
-        final prev = byDay[day];
-        if (prev == null || !at.isBefore(prev.$1)) {
-          byDay[day] = (at, _toUnit(w, m['weight_unit']?.toString()));
-        }
+    for (final m in _raw(_userKey)) {
+      final at = DateTime.tryParse(m['recorded_at']?.toString() ?? '');
+      final w = (m['weight'] as num?)?.toDouble();
+      if (at == null || w == null || w <= 0) continue;
+      final day = _day(at);
+      final prev = byDay[day];
+      if (prev == null || !at.isBefore(prev.$1)) {
+        byDay[day] = (at, _toUnit(w, m['weight_unit']?.toString()));
       }
     }
-
-    addAll(_userKey);
-    if (includeMock) addAll(mockKey, onlyNewDays: true);
 
     final today = _day(DailyTrackingService.trackingDate);
     final from = days == null ? null : today.subtract(Duration(days: days - 1));
@@ -85,10 +78,10 @@ class WeightLogService {
     return list;
   }
 
-  /// The user's own entry for [date], if any (sample data excluded).
+  /// The entry logged for [date], if any.
   static double? entryOn(DateTime date) {
     final day = _day(date);
-    for (final e in history(includeMock: false).reversed) {
+    for (final e in history().reversed) {
       if (e.date == day) return e.weight;
     }
     return null;
@@ -115,38 +108,12 @@ class WeightLogService {
     changes.value++;
   }
 
-  /// Writes sample weigh-ins (kg) under [mockKey].
-  static Future<void> putMock(List<WeightEntry> entries) async {
-    await init();
-    await Hive.box(boxName).put(mockKey, [
-      for (final e in entries)
-        {
-          'recorded_at': _day(
-            e.date,
-          ).add(const Duration(hours: 8)).toIso8601String(),
-          'weight': e.weight,
-          'weight_unit': 'kg',
-        },
-    ]);
-    changes.value++;
-  }
+  static bool get hasMock => _raw(_legacyMockKey).isNotEmpty;
 
-  static bool get hasMock => _raw(mockKey).isNotEmpty;
-
-  /// Deletes every weigh-in that isn't sample data, for every user on this
-  /// device.
-  static Future<void> removeReal() async {
-    await init();
-    final box = Hive.box(boxName);
-    final keys = box.keys.where((k) => k != mockKey).toList();
-    if (keys.isEmpty) return;
-    await box.deleteAll(keys);
-    changes.value++;
-  }
-
+  /// Deletes sample weigh-ins left by development builds.
   static Future<void> removeMock() async {
     if (!hasMock) return;
-    await Hive.box(boxName).delete(mockKey);
+    await Hive.box(boxName).delete(_legacyMockKey);
     changes.value++;
   }
 }

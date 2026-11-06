@@ -94,8 +94,7 @@ class MuscleRecoveryService {
     MuscleGroup.lowerBack: _largeHours,
   };
 
-  /// Bumped on every change (and when the simulated day moves) so the
-  /// silhouette knows to recolour.
+  /// Bumped on every change so the silhouette knows to recolour.
   static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
   static Future<void> init() async {
@@ -104,9 +103,16 @@ class MuscleRecoveryService {
 
   static Box<Map> get _box => Hive.box<Map>(_boxName);
 
-  /// Forgets every muscle's training state and today's check-in.
-  static Future<void> clear() async {
-    await _box.clear();
+  /// Forgets muscles whose last session is one of [trainedAt] (ISO times).
+  /// Used to drop the states that deleted sample workouts left behind.
+  static Future<void> forgetSessionsAt(Set<String> trainedAt) async {
+    if (trainedAt.isEmpty) return;
+    final keys = [
+      for (final e in _box.toMap().entries)
+        if (trainedAt.contains(e.value['lastTrainedAt']?.toString())) e.key,
+    ];
+    if (keys.isEmpty) return;
+    await _box.deleteAll(keys);
     changes.value++;
   }
 
@@ -273,9 +279,6 @@ class MuscleRecoveryService {
     changes.value++;
   }
 
-  /// Call when the simulated day changes so the silhouette recomputes.
-  static void notifyClockChanged() => changes.value++;
-
   // Stored in the same box under a key no muscle uses.
   static const String _checkInKey = '__check_in__';
 
@@ -298,18 +301,6 @@ class MuscleRecoveryService {
     changes.value++;
   }
 
-  /// The app's tracking date (respects the day simulator) with the
-  /// current time of day.
-  static DateTime currentTime() {
-    final day = DailyTrackingService.trackingDate;
-    final now = DateTime.now();
-    return DateTime(
-      day.year,
-      day.month,
-      day.day,
-      now.hour,
-      now.minute,
-      now.second,
-    );
-  }
+  /// Now, from the app clock (swappable in tests).
+  static DateTime currentTime() => DailyTrackingService.clock();
 }

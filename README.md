@@ -210,7 +210,7 @@ The full architecture, every algorithm with its formulas, the database schema an
 | Exercise data | wger REST API |
 | Device features | `pedometer`, `permission_handler`, `mobile_scanner`, `speech_to_text`, `image_picker` |
 | Rendering | `flutter_svg` + `xml` (live-coloured anatomy SVGs), custom `CustomPainter` charts |
-| Tests | `flutter_test`: 115 unit and widget tests |
+| Tests | `flutter_test`: 114 unit and widget tests |
 
 ---
 
@@ -242,7 +242,7 @@ SUPABASE_ANON_KEY=<your anon key>
 GEMINI_API_KEY=<your Gemini key>
 ```
 
-`.env` is git-ignored. See [Security notes](docs/TECHNICAL.md#13-security--privacy) before shipping a build.
+`.env` is git-ignored. See [Security notes](docs/TECHNICAL.md#12-security--privacy) before shipping a build.
 
 ### 3. Set up the database
 
@@ -261,8 +261,6 @@ flutter run -d windows # or a specific one
 flutter analyze
 flutter test
 ```
-
-> **Sample data mode.** While the analytics features are being built, the app seeds a realistic year of training, weigh-ins and measurements so every graph and view has something to show. The first launch in this mode also deletes data that was entered by hand earlier, once only. Set `kUseMockData = false` in [`lib/data/mock_data_service.dart`](main_build/lib/data/mock_data_service.dart) to turn it off; all sample data is removed on the next launch. [Details](docs/TECHNICAL.md#11-sample-data-mode).
 
 ---
 

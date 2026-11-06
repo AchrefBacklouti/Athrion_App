@@ -18,7 +18,7 @@ import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:main_build/data/body_measurement_service.dart';
-import 'package:main_build/data/mock_data_service.dart';
+import 'package:main_build/data/sample_data_cleanup.dart';
 import 'package:main_build/data/weight_log_service.dart';
 import 'package:main_build/data/tip_of_the_day_service.dart';
 import 'package:main_build/data/achievement_service.dart';
@@ -38,11 +38,12 @@ void main() async {
   await MuscleRecoveryService.init();
   await BodyMeasurementService.init();
   await WeightLogService.init();
-  // Temporary sample data; before AchievementService so its XP is silent.
-  await MockDataService.sync();
+  // Deletes sample data left by earlier development builds.
+  final removedSamples = await SampleDataCleanup.run();
   await TipOfTheDayService.init();
   await ChallengeClaimService.init();
   await AchievementService.init();
+  if (removedSamples) await AchievementService.revokeUnearned();
   await AvatarService.init();
   await StepCounterService.init();
   runApp(CorelyApp());

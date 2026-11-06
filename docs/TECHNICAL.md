@@ -24,11 +24,10 @@
 8. [The workout pipeline](#8-the-workout-pipeline)
 9. [The models](#9-the-models): [1RM](#91-estimated-1-rep-max) · [Recovery](#92-muscle-recovery) · [Balance](#93-strength-balance) · [Volume](#94-training-volume-effective-sets) · [Measurements & calibration](#95-body-measurements--calibration) · [Graphs](#96-graph-series)
 10. [Feature internals](#10-feature-internals)
-11. [Sample data mode](#11-sample-data-mode)
-12. [Testing](#12-testing)
-13. [Security & privacy](#13-security--privacy)
-14. [Extending the app](#14-extending-the-app)
-15. [Known limitations & roadmap](#15-known-limitations--roadmap)
+11. [Testing](#11-testing)
+12. [Security & privacy](#12-security--privacy)
+13. [Extending the app](#13-extending-the-app)
+14. [Known limitations & roadmap](#14-known-limitations--roadmap)
 
 > **Naming.** *Athrion* is the product name. The Flutter project lives in `main_build/` and still uses the original codename **Corely** (`CorelyApp`, `CorelyColors`, the chat persona *Corely AI*). All paths below are relative to `main_build/`.
 
@@ -122,7 +121,7 @@ sequenceDiagram
     participant H as Hive
     participant S as Supabase
     participant Svc as Services
-    participant Mock as MockDataService
+    participant Clean as SampleDataCleanup
     participant A as AchievementService
     participant UI as CorelyApp
 
@@ -130,16 +129,21 @@ sequenceDiagram
     M->>H: Hive.initFlutter()
     M->>S: Supabase.initialize(url, anonKey) + open config/profile/weight boxes
     M->>Svc: init LocalPlan · ExerciseCache · WorkoutProgress · DailyTracking<br/>MuscleRecovery · BodyMeasurement · WeightLog
-    M->>Mock: sync() (sample data, see §11)
+    M->>Clean: run(): delete sample data left by old dev builds
     M->>Svc: init TipOfTheDay · ChallengeClaim
     M->>A: init(): load cached catalog, evaluate(announce: false)
     Note over A: Silent first pass, so existing history<br/>never triggers a level-up pop-up
+    opt sample workouts were removed
+        M->>A: revokeUnearned()
+    end
     M->>Svc: init Avatar · StepCounter
     M->>UI: runApp()
     UI->>UI: LoadingPage: session? → /home : /welcome
 ```
 
 `DailyTrackingService.init` also rolls the tracking day over and refreshes the **app-open streak**. `AchievementService.init` starts a background `refreshCatalog()` from Supabase that never blocks startup.
+
+`SampleDataCleanup` exists because earlier development builds generated sample history tagged `mock: true`. It deletes only that tagged data, and the recovery states its sessions set. If sample workouts were removed, `AchievementService.revokeUnearned()` then drops achievements that only the sample history had earned. On a device that never ran those builds it does nothing.
 
 ---
 
@@ -250,7 +254,7 @@ erDiagram
 | `user_saved_plans` | `LocalPlanService.savePlan` → `SupabaseService.saveUserPlan` | Plans are saved to Hive first, then synced in the background; the returned row id is written back to Hive. Rows are keyed by a random **device id** stored in `app_config`. |
 | `achievements` | `AchievementService.refreshCatalog()` | Created by [`supabase/migrations/20261028000000_achievements.sql`](../main_build/supabase/migrations/20261028000000_achievements.sql) with RLS that allows **read-only** access for `anon` and `authenticated`. The catalog is cached in Hive. Rows whose `metric` this app version doesn't know are skipped, so new metrics can ship ahead of the app. |
 
-> Only the achievements table has a migration in the repo. The other three were created in the Supabase dashboard; adding migrations for them is on the [roadmap](#15-known-limitations--roadmap).
+> Only the achievements table has a migration in the repo. The other three were created in the Supabase dashboard; adding migrations for them is on the [roadmap](#14-known-limitations--roadmap).
 
 ---
 
@@ -269,7 +273,7 @@ erDiagram
 | Box | Owner | Contents |
 |---|---|---|
 | `daily_workouts` | DailyTrackingService | One entry per day (`yyyy-mm-dd`): `sessions[]` (plan, day, duration, volume, exercises with `reps`, `kg`, `volume`, `e1rm`, `primary`/`secondary` muscles, **`sets[]` of `{reps, kg, rpe?}`**, `completedAt`) plus the day's best `oneRepMaxes`. |
-| `daily_calories`, `daily_tracking_meta` | DailyTrackingService | Calories per day; day-simulator offset, streak and last-open date. |
+| `daily_calories`, `daily_tracking_meta` | DailyTrackingService | Calories per day; streak and last-open date. |
 | `muscle_recovery` | MuscleRecoveryService | Per muscle: `lastTrainedAt`, weighted `lastSessionSets`, `averageRpe`, `recoveryHours`, and the AI's `aiAdjustment` and `aiReason`. Also the daily check-in marker. |
 | `body_measurements` | BodyMeasurementService | One session per day: raw readings per site (1–3 each) and optional body-fat %. |
 | `weight_history` | WeightLogService | Weigh-ins per user id (`local` when signed out), one per day. |
@@ -282,7 +286,6 @@ erDiagram
 | `step_counter`, `daily_steps_cache` | StepCounterService | Sensor bookkeeping (see §10.8) and steps per day. |
 | `profile_avatar` | AvatarService | Profile photo **bytes** per user (not a file path, so the OS clearing image_picker's cache can't break it). |
 | `user_profile_cache`, `app_config` | SupabaseService | The offline profile copy and the device id. |
-| `mock_data_meta` | MockDataService | Sample-data version, anchor date and the one-time cleanup flag. |
 
 ---
 
@@ -550,33 +553,15 @@ The wger exercises are cached for 7 days. A PIN-protected admin screen chooses w
 - **Units:** values are converted between kg and lbs to match the profile.
 - **Backfill:** the sheet logs *today*, *yesterday* or any day up to a year back, and shows when it would replace an existing entry.
 
-### 10.8 Steps, streaks and the day simulator
+### 10.8 Steps, streaks and the app clock
 
 - **Steps** (`StepCounterService`): the pedometer reports *steps since boot*. The service stores a per-day baseline, carries the count across a reboot (when the sensor value drops) and across midnight, and handles permission refusal and devices without a sensor.
 - **Streak:** consecutive local calendar days on which the app was opened, refreshed on startup and when the app resumes.
-- **Day simulator:** a developer button on Home moves the *tracking date* forward. Every service reads `DailyTrackingService.trackingDate` instead of `DateTime.now()`, so multi-day features can be tested in minutes.
+- **App clock:** every service reads `DailyTrackingService.trackingDate` (and recovery reads `MuscleRecoveryService.currentTime`), both built on a swappable `DailyTrackingService.clock`, so tests can move to later days without waiting.
 
 ---
 
-## 11. Sample data mode
-
-`lib/data/mock_data_service.dart` is temporary while the analytics features are being built. With `kUseMockData = true` (the default for now), `MockDataService.sync()` runs at startup and does the following:
-
-1. **Deletes hand-entered data, once.** This covers workouts, weigh-ins, measurements and recovery state. A flag in `mock_data_meta` makes sure it never runs again, so anything logged afterwards is kept.
-2. **Generates a year of history from the date itself.** Each day's data comes from a deterministic per-date RNG, so new days fill in as time passes without rewriting what's stored:
-   - **Training:** push/pull/legs Mon–Sat with occasional missed sessions, a deload week every 8 weeks, a missed week around month 5 and a cut in the last 4 months.
-   - **Strength:** about +17% over the year with slowing gains. Set loads are computed with the **inverse of the app's own 1RM estimator**, so every set points back to the same daily strength.
-   - **Bodyweight:** a lean bulk from 76 to 80 kg, then a cut to about 77.4 kg, with water swings and heavier Mondays.
-   - **Measurements:** every 4 weeks, with growth roughly proportional to each area's training volume so that calibration learns believable multipliers. The left arm stays about 3.5% bigger to demonstrate the asymmetry flag.
-3. **Tags everything** (`mock: true`, or the `__mock__` weight key), so it never overwrites a real workout day and can be removed in one go.
-
-Set `kUseMockData = false` and all sample data is removed on the next launch. Bump `_version` whenever the generator changes, and older sample data is replaced.
-
-> Sample workouts award XP and unlock achievements like real ones. Removing the samples doesn't revoke those.
-
----
-
-## 12. Testing
+## 11. Testing
 
 ```bash
 cd main_build
@@ -584,7 +569,7 @@ flutter analyze
 flutter test
 ```
 
-There are **115 tests** across 16 files, and 114 pass. The one failure is `widget_test.dart`, Flutter's default *counter* template, which doesn't apply to this app and is due for removal.
+There are **114 tests** across 16 files, and 113 pass. The one failure is `widget_test.dart`, Flutter's default *counter* template, which doesn't apply to this app and is due for removal.
 
 | Area | Files |
 |---|---|
@@ -593,7 +578,7 @@ There are **115 tests** across 16 files, and 114 pass. The one failure is `widge
 | Strength balance | `muscle_balance_test.dart` |
 | Effective sets, confidence, calibration | `training_stimulus_test.dart` |
 | Measurements: asymmetry, trends, proportions, storage | `body_measurement_test.dart` |
-| Weight log, sample data realism, graph page, log-weight sheet | `weight_and_mock_data_test.dart` |
+| Weight log, sample-data cleanup, achievement revocation, graph page, log-weight sheet | `weight_log_test.dart` |
 | Achievements, levels, challenges, level-up overlay | `achievement_test.dart`, `challenge_claim_test.dart`, `level_up_overlay_test.dart` |
 | Workout flow: autosave, finish, unticked-sets prompt | `workout_autosave_test.dart` |
 | Stats page and Fitness Overview widgets | `fitness_overview_test.dart` |
@@ -604,11 +589,11 @@ There are **115 tests** across 16 files, and 114 pass. The one failure is `widge
 - Every Hive test opens a fresh temporary directory.
 - AI services expose a swappable `callModel` (`@visibleForTesting`), so prompts and parsing are tested without the network.
 - Widget tests that write to Hive alternate `runAsync` and `pump` until the background writes land.
-- The sample-data test asserts the generated history *looks* like real progress: each lift climbs 8–30%, the total has few sharp drops, and bodyweight peaks between 50% and 80% of the year.
+- The app clock (`DailyTrackingService.clock`) is swappable, so day-based features such as daily challenges and the tip of the day are tested by moving to the next day.
 
 ---
 
-## 13. Security & privacy
+## 12. Security & privacy
 
 | Topic | Status / recommendation |
 |---|---|
@@ -616,11 +601,10 @@ There are **115 tests** across 16 files, and 114 pass. The one failure is `widge
 | **Row-level security** | `achievements` is read-only for clients. Make sure `user_profiles` allows each user only their own row (`auth.uid() = user_id`). `user_saved_plans` is keyed by device id; tie it to `auth.uid()` before relying on it for multi-device sync. |
 | **On-device data** | Training data, measurements, weigh-ins and photos stay in local Hive boxes, which are unencrypted. Consider `HiveAesCipher` with a key in secure storage if the threat model needs it. |
 | **AI data minimisation** | Prompts include only what each feature needs: profile basics, recent sessions, recovery and calories. No names or emails are sent to Gemini. |
-| **Sample data** | The one-time cleanup in §11 deletes local data. Switch off `kUseMockData` before distributing builds to real users. |
 
 ---
 
-## 14. Extending the app
+## 13. Extending the app
 
 - **Add an achievement:** insert a row into `achievements` with an existing `metric`, a `target` and an `xp` value. It appears on the next launch with no release needed.
 - **Add a metric:** add an entry to `kAchievementMetrics` (and to the default list if it should work offline). Older app versions skip rows with metrics they don't know.
@@ -630,10 +614,10 @@ There are **115 tests** across 16 files, and 114 pass. The one failure is `widge
 
 ---
 
-## 15. Known limitations & roadmap
+## 14. Known limitations & roadmap
 
 - Migrations for `user_profiles`, `workout_plans` and `user_saved_plans`, with RLS policies.
-- A server-side Gemini proxy (see §13), and per-user AI usage limits on chat sessions.
+- A server-side Gemini proxy (see §12), and per-user AI usage limits on chat sessions.
 - Workouts, weigh-ins and measurements are device-local; **cloud backup and multi-device sync** is the next big step.
 - Strength standards, set-stimulus weights and volume bands are evidence-informed starting values that still need validation against coach-labelled programmes.
 - Using **strength progression** as a second calibration signal alongside tape measurements.

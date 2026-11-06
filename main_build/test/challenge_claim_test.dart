@@ -8,6 +8,12 @@ import 'package:main_build/data/achievement_service.dart';
 import 'package:main_build/data/challenge_claim_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 
+/// Moves the app clock one day forward (reset in tearDown).
+void nextDay() {
+  final shifted = DailyTrackingService.clock().add(const Duration(days: 1));
+  DailyTrackingService.clock = () => shifted;
+}
+
 void main() {
   late Directory dir;
 
@@ -20,6 +26,7 @@ void main() {
   });
 
   tearDown(() async {
+    DailyTrackingService.clock = DateTime.now;
     // The widget test closes storage itself.
     if (Hive.isBoxOpen('achievements')) {
       await AchievementService.evaluate(announce: false);
@@ -38,7 +45,7 @@ void main() {
         ChallengeClaimService.isClaimed('run_5k', repeatable: false),
         isTrue,
       );
-      await DailyTrackingService.advanceToNextDay();
+      nextDay();
       expect(
         await ChallengeClaimService.claim('run_5k', xp: 250, repeatable: false),
         isFalse,
@@ -55,7 +62,7 @@ void main() {
         await ChallengeClaimService.claim('cardio', xp: 122, repeatable: true),
         isFalse,
       );
-      await DailyTrackingService.advanceToNextDay();
+      nextDay();
       expect(
         ChallengeClaimService.isClaimed('cardio', repeatable: true),
         isFalse,

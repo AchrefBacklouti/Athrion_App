@@ -249,6 +249,23 @@ class AchievementService {
     }
   }
 
+  /// Removes unlocks that the current workout history no longer earns.
+  /// Only used after deleting sample data left by development builds;
+  /// normally an unlock is kept for good. Retired (inactive) achievements
+  /// are never touched. Silent: the stored level just follows.
+  static Future<void> revokeUnearned() async {
+    final earned = {
+      for (final def in newlyMet(currentStats(), const {})) def.id,
+    };
+    final revoke = [
+      for (final id in unlockedIds)
+        if ((byId(id)?.active ?? false) && !earned.contains(id)) id,
+    ];
+    if (revoke.isNotEmpty) await _box.deleteAll(revoke);
+    await Hive.box(_levelBoxName).put(_lastLevelKey, currentLevel().level);
+    changes.value++;
+  }
+
   /// Clears the "new" markers (call when the achievements page is shown).
   static Future<void> markAllSeen() async {
     var changed = false;

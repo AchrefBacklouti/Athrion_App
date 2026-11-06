@@ -7,6 +7,12 @@ import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:main_build/data/tip_of_the_day_service.dart';
 
+/// Moves the app clock one day forward (reset in tearDown).
+void nextDay() {
+  final shifted = DailyTrackingService.clock().add(const Duration(days: 1));
+  DailyTrackingService.clock = () => shifted;
+}
+
 void main() {
   late Directory dir;
   final original = TipOfTheDayService.callModel;
@@ -20,6 +26,7 @@ void main() {
   });
 
   tearDown(() async {
+    DailyTrackingService.clock = DateTime.now;
     TipOfTheDayService.callModel = original;
     await Hive.close();
     await dir.delete(recursive: true);
@@ -43,7 +50,7 @@ void main() {
     expect(calls, 1);
 
     // Next day → new tip.
-    await DailyTrackingService.advanceToNextDay();
+    nextDay();
     TipOfTheDayService.callModel = (_) async {
       calls++;
       return jsonEncode({'tip': 'Rest day: take a long walk.'});

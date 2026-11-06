@@ -6,7 +6,7 @@ class DailyTrackingService {
   static const String _calorieBoxName = 'daily_calories';
   static const String _workoutBoxName = 'daily_workouts';
   static const String _metaBoxName = 'daily_tracking_meta';
-  static const String _dayOffsetKey = 'day_offset';
+  static const String _legacyDayOffsetKey = 'day_offset';
   static const String _currentStreakKey = 'current_streak';
   static const String _streakLastDateKey = 'streak_last_date';
   static final ValueNotifier<int> currentStreakListenable = ValueNotifier<int>(
@@ -60,6 +60,10 @@ class DailyTrackingService {
     await Hive.openBox<dynamic>(_calorieBoxName);
     await Hive.openBox<Map>(_workoutBoxName);
     final meta = await Hive.openBox<String>(_metaBoxName);
+    // Left behind by the removed in-app day simulator.
+    if (meta.containsKey(_legacyDayOffsetKey)) {
+      await meta.delete(_legacyDayOffsetKey);
+    }
     await _rolloverIfNeeded(meta);
     await refreshCurrentStreak();
   }
@@ -96,22 +100,14 @@ class DailyTrackingService {
     return nextStreak;
   }
 
-  /// Current tracking date. The offset is used by the in-app day simulator.
-  /// Uses calendar arithmetic (not Duration) so DST changes can't shift
-  /// the date by one day.
-  static DateTime get trackingDate {
-    final meta = Hive.box<String>(_metaBoxName);
-    final offset = int.tryParse(meta.get(_dayOffsetKey) ?? '0') ?? 0;
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day + offset);
-  }
+  /// The app's clock (always the real time in the app). Tests swap it to
+  /// simulate later days.
+  static DateTime Function() clock = DateTime.now;
 
-  static Future<DateTime> advanceToNextDay() async {
-    final meta = Hive.box<String>(_metaBoxName);
-    final offset = int.tryParse(meta.get(_dayOffsetKey) ?? '0') ?? 0;
-    await meta.put(_dayOffsetKey, (offset + 1).toString());
-    await _rolloverIfNeeded();
-    return trackingDate;
+  /// Today's date (midnight), the day everything is tracked against.
+  static DateTime get trackingDate {
+    final now = clock();
+    return DateTime(now.year, now.month, now.day);
   }
 
   static Future<void> _rolloverIfNeeded([Box<String>? meta]) async {
@@ -178,9 +174,6 @@ class DailyTrackingService {
 
     /// `PlanCategory.name` of the plan (e.g. 'cardio'), if it has one.
     String? planCategory,
-
-    /// Marks generated sample data, so [removeMockWorkouts] can drop it.
-    bool mock = false,
 
     /// When the workout finished. Defaults to the tracking date at the
     /// current time of day.
@@ -259,7 +252,6 @@ class DailyTrackingService {
       'exercises': exercises,
       'completedAt': finishedAt.toIso8601String(),
       if (planCategory != null) 'planCategory': planCategory,
-      if (mock) 'mock': true,
     });
 
     final merged = _readMaxes(current);
@@ -275,57 +267,34 @@ class DailyTrackingService {
     workoutsChanged.value++;
   }
 
-  /// True if [date] already has a workout that isn't sample data.
-  static bool hasRealWorkoutOn(DateTime date) {
-    final raw = Hive.box<Map>(_workoutBoxName).get(_dateKey(date));
-    final sessions = raw?['sessions'];
-    if (sessions is! List) return false;
-    return sessions.any((s) => s is Map && s['mock'] != true);
-  }
+  // ── Sample-data cleanup ────────────────────────────────────────
+  // Development builds once generated sample workouts tagged `mock: true`.
+  // These helpers only exist to delete them (see SampleDataCleanup).
 
-  /// True if any sample-data workout is stored.
-  static bool get hasMockWorkouts => Hive.box<Map>(_workoutBoxName).values.any(
-    (day) =>
-        day['sessions'] is List &&
-        (day['sessions'] as List).any((s) => s is Map && s['mock'] == true),
-  );
+  static bool _isMock(Object? session) =>
+      session is Map && session['mock'] == true;
 
-  /// True if [date] has any workout stored, sample data included.
-  static bool hasWorkoutOn(DateTime date) {
-    final sessions = Hive.box<Map>(
-      _workoutBoxName,
-    ).get(_dateKey(date))?['sessions'];
-    return sessions is List && sessions.isNotEmpty;
-  }
+  /// `completedAt` of every stored sample session.
+  static Set<String> mockSessionTimes() => {
+    for (final day in Hive.box<Map>(_workoutBoxName).values)
+      for (final s in (day['sessions'] as List?) ?? const [])
+        if (_isMock(s) && s['completedAt'] != null) s['completedAt'].toString(),
+  };
 
-  /// Deletes sample-data sessions; days left empty are removed. A day's
-  /// 1RMs are rebuilt from the sessions that remain.
-  static Future<void> removeMockWorkouts() => _removeSessions(mock: true);
-
-  /// Deletes every workout that ISN'T sample data (and old-format days),
-  /// leaving only the samples.
-  static Future<void> removeRealWorkouts() => _removeSessions(mock: false);
-
-  static Future<void> _removeSessions({required bool mock}) async {
+  /// Deletes sample sessions; days left empty are removed. A day's 1RMs
+  /// are rebuilt from the real sessions that remain.
+  static Future<void> removeMockWorkouts() async {
     final box = Hive.box<Map>(_workoutBoxName);
     var changed = false;
     for (final key in box.keys.toList()) {
       final day = Map<String, dynamic>.from(box.get(key) ?? const {});
       final sessions = day['sessions'];
-      if (sessions is! List) {
-        // Days saved before sessions existed are real data.
-        if (!mock) {
-          await box.delete(key);
-          changed = true;
-        }
-        continue;
-      }
+      if (sessions is! List || !sessions.any(_isMock)) continue;
+      changed = true;
       final kept = [
         for (final s in sessions)
-          if (s is Map && (s['mock'] == true) != mock) s,
+          if (!_isMock(s)) s,
       ];
-      if (kept.length == sessions.length) continue;
-      changed = true;
       if (kept.isEmpty) {
         await box.delete(key);
         continue;
