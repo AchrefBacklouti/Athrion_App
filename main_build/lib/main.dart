@@ -17,6 +17,7 @@ import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
+import 'package:main_build/data/body_measurement_service.dart';
 import 'package:main_build/data/tip_of_the_day_service.dart';
 import 'package:main_build/data/achievement_service.dart';
 import 'package:main_build/data/challenge_claim_service.dart';
@@ -33,6 +34,7 @@ void main() async {
   await WorkoutProgressService.init();
   await DailyTrackingService.init();
   await MuscleRecoveryService.init();
+  await BodyMeasurementService.init();
   await TipOfTheDayService.init();
   await ChallengeClaimService.init();
   await AchievementService.init();

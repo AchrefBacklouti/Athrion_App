@@ -157,4 +157,31 @@ void main() {
     });
     expect(maxes['squat'], closeTo(60 * 36 / 27, 0.001));
   });
+
+  test('stores done sets with their RPE for the volume model', () async {
+    await DailyTrackingService.recordWorkout(
+      planTitle: 'Plan',
+      dayName: 'Day 1',
+      durationSeconds: 600,
+      inputs: {
+        'Bench Press': {
+          'set1_kg': '80',
+          'set1_reps': '8',
+          'set1_rpe': '8',
+          'set2_kg': '80',
+          'set2_reps': '6',
+          'set2_rpe': '0', // not rated
+          'set3_kg': '80',
+          'set3_reps': '5',
+          'set3_checked': 'false',
+        },
+      },
+    );
+    final day = DailyTrackingService.getWorkoutDays(days: 1).single;
+    final ex = (day['sessions'] as List).single['exercises'].single as Map;
+    expect(ex['sets'], [
+      {'reps': 8, 'kg': 80.0, 'rpe': 8.0},
+      {'reps': 6, 'kg': 80.0},
+    ]);
+  });
 }

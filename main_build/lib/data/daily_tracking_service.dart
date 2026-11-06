@@ -235,6 +235,8 @@ class DailyTrackingService {
         if (e1rm != null) 'e1rm': e1rm,
         'primary': [for (final m in muscles.primary) m.name],
         'secondary': [for (final m in muscles.secondary) m.name],
+        // Done sets, for the effective-set (training volume) model.
+        'sets': completedSets(entry.value),
       });
     }
 
@@ -383,6 +385,24 @@ class DailyTrackingService {
       if (reps != null && reps > 0) count++;
     }
     return count;
+  }
+
+  /// Done sets with at least one rep, as {reps, kg, rpe}. `rpe` is left
+  /// out when the user didn't rate the set.
+  static List<Map<String, dynamic>> completedSets(Map<String, String> fields) {
+    final result = <Map<String, dynamic>>[];
+    for (var set = 1; set <= _maxSets; set++) {
+      if (!_isSetDone(fields, set)) continue;
+      final reps = int.tryParse(fields['set${set}_reps']?.trim() ?? '');
+      if (reps == null || reps <= 0) continue;
+      final rpe = _parseDouble(fields['set${set}_rpe']);
+      result.add({
+        'reps': reps,
+        'kg': _parseDouble(fields['set${set}_kg']) ?? 0.0,
+        if (rpe != null && rpe >= 1 && rpe <= 10) 'rpe': rpe,
+      });
+    }
+    return result;
   }
 
   /// Mean RPE over done sets the user actually rated (RPE 1–10), or null.

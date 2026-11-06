@@ -10,6 +10,8 @@ import 'package:main_build/Views/main_app/stats/fitness_overview_page.dart';
 import 'package:main_build/Views/main_app/stats/stats_page_content.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
+import 'package:main_build/data/body_measurement_service.dart';
+import 'package:main_build/Views/main_app/stats/body_measurements_page.dart';
 import 'package:main_build/data/achievement_service.dart';
 import 'package:main_build/data/challenge_claim_service.dart';
 import 'package:main_build/Views/main_app/stats/athlete_page.dart';
@@ -22,6 +24,7 @@ void main() {
     Hive.init(dir.path);
     await DailyTrackingService.init();
     await MuscleRecoveryService.init();
+    await BodyMeasurementService.init();
     await ChallengeClaimService.init();
     await AchievementService.init();
   });
@@ -69,6 +72,27 @@ void main() {
     expect(find.text('Balance Overview:'), findsOneWidget);
     expect(find.text('Balance Score'), findsOneWidget);
     expect(find.text('Recovery details'), findsNothing);
+
+    // Measurements card sits under both balance views.
+    expect(find.text('Body measurements'), findsOneWidget);
+
+    // Volume view: confidence and the empty state.
+    await tester.tap(find.text('Volume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Training Volume:'), findsOneWidget);
+    expect(find.text('Low confidence'), findsOneWidget);
+    expect(find.text('Balance Score'), findsNothing);
+
+    await tester.tap(find.text("What's RPE?"));
+    await tester.pumpAndSettle();
+    expect(find.text('What is RPE?'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Measure'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BodyMeasurementsPage), findsOneWidget);
+    expect(find.text('How to measure'), findsOneWidget);
   });
 
   testWidgets('Hunter Status shows live XP and opens the athlete page', (

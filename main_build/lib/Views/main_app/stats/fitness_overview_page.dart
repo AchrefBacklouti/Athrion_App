@@ -3,13 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:main_build/Controllers/user_provider.dart';
 import 'package:main_build/Models/muscle_group.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/rpe_info_sheet.dart';
 import 'package:main_build/Views/SharedWidgets/toggle_unit.dart';
+import 'package:main_build/data/body_measurement_service.dart';
+import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_balance.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
+import 'package:main_build/data/training_stimulus.dart';
 import 'package:xml/xml.dart';
 
+import 'body_measurements_page.dart';
 import 'recovery_check_in_page.dart';
 
 // ─────────────────────────────────────────────
@@ -27,19 +33,30 @@ Color recoveryStatusColor(RecoveryStatus status) => switch (status) {
   RecoveryStatus.recovered => kMuscleRecovered,
 };
 
+/// What the silhouette is coloured by.
+enum OverviewMode { recovery, strength, volume }
+
 /// Colour per muscle for the given view.
-Map<MuscleGroup, Color> _muscleColors({required bool isRecovery}) {
-  if (!isRecovery) {
-    final balance = currentMuscleBalance();
-    return {
-      for (final m in MuscleGroup.values) m: balanceColor(balance.deviation[m]),
-    };
+Map<MuscleGroup, Color> _muscleColors(OverviewMode mode) {
+  switch (mode) {
+    case OverviewMode.strength:
+      final balance = currentMuscleBalance();
+      return {
+        for (final m in MuscleGroup.values)
+          m: balanceColor(balance.deviation[m]),
+      };
+    case OverviewMode.volume:
+      final volume = currentTrainingVolume();
+      return {
+        for (final m in MuscleGroup.values) m: volumeColor(volume.band(m)),
+      };
+    case OverviewMode.recovery:
+      final states = MuscleRecoveryService.allStates();
+      return {
+        for (final m in MuscleGroup.values)
+          m: recoveryStatusColor(states[m]?.status ?? RecoveryStatus.untrained),
+      };
   }
-  final states = MuscleRecoveryService.allStates();
-  return {
-    for (final m in MuscleGroup.values)
-      m: recoveryStatusColor(states[m]?.status ?? RecoveryStatus.untrained),
-  };
 }
 
 String _colorToHex(Color c) =>
@@ -167,7 +184,7 @@ class _SvgCache {
 
   static String key({
     required String asset,
-    required bool isRecovery,
+    required OverviewMode mode,
     required Color bgColor,
     required Color outlineColor,
     required Map<MuscleGroup, Color> muscleColors,
@@ -176,7 +193,7 @@ class _SvgCache {
       for (final m in MuscleGroup.values)
         (muscleColors[m]?.toARGB32() ?? 0).toRadixString(16),
     ].join(',');
-    return '$asset|$isRecovery|${bgColor.toARGB32()}|'
+    return '$asset|${mode.name}|${bgColor.toARGB32()}|'
         '${outlineColor.toARGB32()}|$signature';
   }
 
@@ -220,7 +237,7 @@ enum AnatomyViewMode { both, frontOnly, backOnly }
 // AnatomyView widget
 // ─────────────────────────────────────────────
 class AnatomyView extends StatefulWidget {
-  final bool isRecovery;
+  final OverviewMode mode;
   final AnatomyViewMode viewMode;
   final ValueChanged<AnatomyViewMode> onViewModeChanged;
 
@@ -229,7 +246,7 @@ class AnatomyView extends StatefulWidget {
 
   const AnatomyView({
     super.key,
-    required this.isRecovery,
+    required this.mode,
     required this.viewMode,
     required this.onViewModeChanged,
     this.figureWidth = 220,
@@ -252,6 +269,7 @@ class _AnatomyViewState extends State<AnatomyView> {
   void initState() {
     super.initState();
     MuscleRecoveryService.changes.addListener(_onRecoveryChanged);
+    BodyMeasurementService.changes.addListener(_onRecoveryChanged);
     _clock = Timer.periodic(
       const Duration(minutes: 1),
       (_) => _onRecoveryChanged(),
@@ -262,6 +280,7 @@ class _AnatomyViewState extends State<AnatomyView> {
   void dispose() {
     _clock?.cancel();
     MuscleRecoveryService.changes.removeListener(_onRecoveryChanged);
+    BodyMeasurementService.changes.removeListener(_onRecoveryChanged);
     super.dispose();
   }
 
@@ -283,14 +302,14 @@ class _AnatomyViewState extends State<AnatomyView> {
   /// rebuilds this widget when it's ready).
   String? _svgFor(
     String asset,
-    bool isRecovery,
+    OverviewMode mode,
     Map<MuscleGroup, Color> muscleColors,
   ) {
     final bgColor = context.colors.background; // invisible strokes
     final outlineColor = context.colors.textPrimary; // silhouette stroke
     final key = _SvgCache.key(
       asset: asset,
-      isRecovery: isRecovery,
+      mode: mode,
       bgColor: bgColor,
       outlineColor: outlineColor,
       muscleColors: muscleColors,
@@ -313,13 +332,16 @@ class _AnatomyViewState extends State<AnatomyView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final assets = _assets(isDark);
-    final colors = _muscleColors(isRecovery: widget.isRecovery);
-    final front = _svgFor(assets.front, widget.isRecovery, colors);
-    final back = _svgFor(assets.back, widget.isRecovery, colors);
-    // Warm the other view so the Recovery/Balance toggle is instant.
-    final otherColors = _muscleColors(isRecovery: !widget.isRecovery);
-    _svgFor(assets.front, !widget.isRecovery, otherColors);
-    _svgFor(assets.back, !widget.isRecovery, otherColors);
+    final colors = _muscleColors(widget.mode);
+    final front = _svgFor(assets.front, widget.mode, colors);
+    final back = _svgFor(assets.back, widget.mode, colors);
+    // Warm the other views so switching between them is instant.
+    for (final other in OverviewMode.values) {
+      if (other == widget.mode) continue;
+      final otherColors = _muscleColors(other);
+      _svgFor(assets.front, other, otherColors);
+      _svgFor(assets.back, other, otherColors);
+    }
 
     if (front != null && back != null) {
       _shownFront = front;
@@ -645,12 +667,18 @@ class FitnessOverviewPage extends StatefulWidget {
 
 class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
   String _selectedUnit = 'Recovery';
+  String _balanceMetric = 'Strength';
   AnatomyViewMode _anatomyViewMode = AnatomyViewMode.frontOnly;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final isRecovery = _selectedUnit == 'Recovery';
+    final mode = isRecovery
+        ? OverviewMode.recovery
+        : _balanceMetric == 'Volume'
+        ? OverviewMode.volume
+        : OverviewMode.strength;
     // Single figure fills most of the screen width, capped for tablets.
     final figureWidth = (MediaQuery.sizeOf(context).width - 40).clamp(
       220.0,
@@ -676,9 +704,25 @@ class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
               onChanged: (v) => setState(() => _selectedUnit = v),
               useMaxWidth: true,
             ),
+            if (!isRecovery) ...[
+              const SizedBox(height: 10),
+              Center(
+                child: UnitToggle(
+                  leftLabel: 'Strength',
+                  rightLabel: 'Volume',
+                  value: _balanceMetric,
+                  onChanged: (v) => setState(() => _balanceMetric = v),
+                  width: 240,
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             Text(
-              isRecovery ? 'Recovery Overview:' : 'Balance Overview:',
+              switch (mode) {
+                OverviewMode.recovery => 'Recovery Overview:',
+                OverviewMode.strength => 'Balance Overview:',
+                OverviewMode.volume => 'Training Volume:',
+              },
               style: TextStyle(
                 color: c.textPrimary,
                 fontSize: 18,
@@ -686,26 +730,34 @@ class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              isRecovery
-                  ? 'See which muscles are ready to train again today.'
-                  : 'How strong each muscle is compared with your own '
-                        'average, from the last 8 weeks of lifts.',
-              style: TextStyle(color: c.textSecondary, fontSize: 14),
-            ),
-            _legend(context, isRecovery: isRecovery),
+            Text(switch (mode) {
+              OverviewMode.recovery =>
+                'See which muscles are ready to train again today.',
+              OverviewMode.strength =>
+                'How strong each muscle is compared with your own '
+                    'average, from the last 8 weeks of lifts.',
+              OverviewMode.volume =>
+                'Effective sets per muscle per week over the last 4 '
+                    'weeks. Harder sets (higher RPE) count more.',
+            }, style: TextStyle(color: c.textSecondary, fontSize: 14)),
+            _legend(context, mode),
             const SizedBox(height: 8),
             AnatomyView(
-              isRecovery: isRecovery,
+              mode: mode,
               viewMode: _anatomyViewMode,
               figureWidth: figureWidth,
               onViewModeChanged: (m) => setState(() => _anatomyViewMode = m),
             ),
             const SizedBox(height: 16),
-            if (isRecovery)
-              const _RecoveryDetails()
-            else
-              const _BalanceDetails(),
+            switch (mode) {
+              OverviewMode.recovery => const _RecoveryDetails(),
+              OverviewMode.strength => const _BalanceDetails(),
+              OverviewMode.volume => const _VolumeDetails(),
+            },
+            if (!isRecovery) ...[
+              const SizedBox(height: 12),
+              const _MeasurementsCard(),
+            ],
           ],
         ),
       ),
@@ -943,9 +995,583 @@ class _BalanceDetailsState extends State<_BalanceDetails> {
   }
 }
 
-Widget _legend(BuildContext context, {required bool isRecovery}) {
+// ─────────────────────────────────────────────
+// Shared card helpers for the Balance views
+// ─────────────────────────────────────────────
+Widget _detailCard(BuildContext context, {required Widget child}) {
   final c = context.colors;
-  if (isRecovery) {
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: c.surfaceRaised,
+      border: Border.all(color: c.border),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: child,
+  );
+}
+
+TextStyle _headingStyle(BuildContext context) => TextStyle(
+  color: context.colors.textPrimary,
+  fontSize: 16,
+  fontWeight: FontWeight.bold,
+);
+
+TextStyle _mutedStyle(BuildContext context) =>
+    TextStyle(color: context.colors.textMuted, fontSize: 12, height: 1.35);
+
+Widget _bullet(BuildContext context, IconData icon, Color color, String text) {
+  final c = context.colors;
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1, right: 8),
+          child: Icon(icon, size: 16, color: color),
+        ),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 13,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+String _daysAgo(int days) => switch (days) {
+  <= 0 => 'today',
+  1 => 'yesterday',
+  _ => '$days days ago',
+};
+
+String _signed(double v, {int digits = 1}) =>
+    '${v >= 0 ? '+' : '−'}${v.abs().toStringAsFixed(digits)}';
+
+/// Rebuilds when workouts or measurements change.
+mixin _RefreshOnData<T extends StatefulWidget> on State<T> {
+  @override
+  void initState() {
+    super.initState();
+    MuscleRecoveryService.changes.addListener(_refreshData);
+    BodyMeasurementService.changes.addListener(_refreshData);
+  }
+
+  @override
+  void dispose() {
+    MuscleRecoveryService.changes.removeListener(_refreshData);
+    BodyMeasurementService.changes.removeListener(_refreshData);
+    super.dispose();
+  }
+
+  void _refreshData() {
+    if (mounted) setState(() {});
+  }
+}
+
+// ─────────────────────────────────────────────
+// Volume details: confidence, tips, per-muscle sets
+// ─────────────────────────────────────────────
+class _VolumeDetails extends StatefulWidget {
+  const _VolumeDetails();
+
+  @override
+  State<_VolumeDetails> createState() => _VolumeDetailsState();
+}
+
+class _VolumeDetailsState extends State<_VolumeDetails>
+    with _RefreshOnData<_VolumeDetails> {
+  static Color _confidenceColor(ConfidenceLevel l) => switch (l) {
+    ConfidenceLevel.low => kVolumeHigh,
+    ConfidenceLevel.medium => const Color(0xFFFFD600),
+    ConfidenceLevel.high => kVolumeAdequate,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final volume = currentTrainingVolume();
+    final confidence = volume.confidence;
+    final multipliers = volume.calibration.multipliers;
+
+    final trained = [
+      for (final m in MuscleGroup.values)
+        if (volume.adjusted(m) case final v? when v > 0) (m, v),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final untrained = [
+      for (final m in MuscleGroup.values)
+        if (m.svgIds.isNotEmpty && (volume.adjusted(m) ?? 0) <= 0) m,
+    ];
+    final low = [
+      for (final (m, _) in trained)
+        if (volume.band(m) == StimulusBand.low) m,
+    ];
+    final high = [
+      for (final (m, _) in trained)
+        if (volume.band(m) == StimulusBand.high) m,
+    ];
+    final tips = volumeRatioTips(volume);
+
+    return Column(
+      children: [
+        // Confidence
+        _detailCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: _confidenceColor(confidence.level),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      confidence.label,
+                      style: _headingStyle(context),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => showRpeInfo(context),
+                    icon: Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: c.accent,
+                    ),
+                    label: Text(
+                      "What's RPE?",
+                      style: TextStyle(color: c.accent, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(confidence.reasons.join(' · '), style: _mutedStyle(context)),
+              const SizedBox(height: 4),
+              Text(
+                'More weeks of history, RPE on every set and recent body '
+                'measurements make this more reliable.',
+                style: _mutedStyle(context),
+              ),
+            ],
+          ),
+        ),
+
+        if (!volume.hasData) ...[
+          const SizedBox(height: 12),
+          _detailCard(
+            context,
+            child: Text(
+              'Finish a workout to see your weekly volume. Workouts saved '
+              'before this update have no per-set data, so they aren\'t '
+              'counted.',
+              style: TextStyle(color: c.textSecondary, fontSize: 13),
+            ),
+          ),
+        ],
+
+        if (tips.isNotEmpty || low.isNotEmpty || high.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _detailCard(
+            context,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('What to work on', style: _headingStyle(context)),
+                const SizedBox(height: 8),
+                for (final tip in tips)
+                  _bullet(
+                    context,
+                    Icons.lightbulb_outline_rounded,
+                    c.accent,
+                    tip,
+                  ),
+                if (low.isNotEmpty)
+                  _bullet(
+                    context,
+                    Icons.trending_up_rounded,
+                    kVolumeLow,
+                    'Below ${kTargetLow.round()} sets a week: '
+                    '${low.map((m) => m.label).join(', ')}. A few more hard '
+                    'sets would help them grow.',
+                  ),
+                if (high.isNotEmpty)
+                  _bullet(
+                    context,
+                    Icons.warning_amber_rounded,
+                    kVolumeHigh,
+                    'Above ${kTargetHigh.round()} sets a week: '
+                    '${high.map((m) => m.label).join(', ')}. Extra sets add '
+                    'fatigue faster than growth; watch your recovery.',
+                  ),
+              ],
+            ),
+          ),
+        ],
+
+        if (trained.isNotEmpty || untrained.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _detailCard(
+            context,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Weekly effective sets', style: _headingStyle(context)),
+                const SizedBox(height: 6),
+                for (final (m, sets) in trained)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            color: volumeColor(volume.band(m)),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            m.label,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (multipliers[m] case final k? when k != 1.0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text(
+                              '×${k.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                color: c.textMuted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        Text(
+                          '${sets.toStringAsFixed(1)} · '
+                          '${bandLabel(volume.band(m))}',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (untrained.isNotEmpty) ...[
+                  if (trained.isNotEmpty) Divider(height: 20, color: c.border),
+                  Text(
+                    'Not trained in the last 4 weeks: '
+                    '${untrained.map((m) => m.label).join(', ')}.',
+                    style: _mutedStyle(context),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Text(
+                  multipliers.isEmpty
+                      ? 'Personal adjustment: '
+                            '${volume.calibration.reason ?? 'none yet.'}'
+                      : 'Adjusted (×) for how each muscle has responded, '
+                            'from your body measurements.',
+                  style: _mutedStyle(context),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// Body measurements: asymmetry, trends, proportions
+// ─────────────────────────────────────────────
+class _MeasurementsCard extends StatefulWidget {
+  const _MeasurementsCard();
+
+  @override
+  State<_MeasurementsCard> createState() => _MeasurementsCardState();
+}
+
+class _MeasurementsCardState extends State<_MeasurementsCard>
+    with _RefreshOnData<_MeasurementsCard> {
+  Future<void> _add() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const BodyMeasurementsPage()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final history = BodyMeasurementService.history();
+
+    final header = Row(
+      children: [
+        Expanded(
+          child: Text('Body measurements', style: _headingStyle(context)),
+        ),
+        TextButton.icon(
+          onPressed: _add,
+          icon: Icon(Icons.straighten_rounded, size: 16, color: c.accent),
+          label: Text(
+            history.isEmpty ? 'Measure' : 'Add',
+            style: TextStyle(color: c.accent, fontSize: 13),
+          ),
+        ),
+      ],
+    );
+
+    if (history.isEmpty) {
+      return _detailCard(
+        context,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header,
+            const SizedBox(height: 4),
+            Text(
+              'Tape measurements show left/right differences, track size '
+              'next to your waist so fat gain isn\'t mistaken for muscle, '
+              'and after 8+ weeks tune the volume targets to how your '
+              'muscles respond.',
+              style: TextStyle(color: c.textSecondary, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final last = history.last;
+    final days = DailyTrackingService.trackingDate.difference(last.date).inDays;
+    final flags = asymmetryFlags(history);
+    final trends = measurementTrends(history);
+    final suspect = limbGainsSuspect(trends);
+    final profile = UserProvider.instance.userProfile;
+    final ratios = proportions(
+      history,
+      heightCm: heightInCm(profile?.height, profile?.heightUnit),
+    );
+    final fat = [
+      for (final m in history)
+        if (m.bodyFatPercent case final f?) f,
+    ];
+    final hasPairs = MeasureSite.values.any(
+      (s) => s.side == Side.left && last[s] != null,
+    );
+
+    String sideName(Side s) => s == Side.left ? 'left' : 'right';
+    String otherSide(Side s) => s == Side.left ? 'right' : 'left';
+
+    return _detailCard(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          Text(
+            'Last measured ${_daysAgo(days)} · '
+            '${history.length} ${history.length == 1 ? 'session' : 'sessions'}',
+            style: _mutedStyle(context),
+          ),
+
+          // Asymmetry
+          if (hasPairs) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Left vs right',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            if (flags.isEmpty)
+              _bullet(
+                context,
+                Icons.check_circle_outline_rounded,
+                kBalanceBalanced,
+                'Both sides match within tape error '
+                '(${(kAsymmetryThreshold * 100).round()}%).',
+              ),
+            for (final f in flags)
+              f.persistent
+                  ? _bullet(
+                      context,
+                      Icons.compare_arrows_rounded,
+                      kVolumeHigh,
+                      'Your ${sideName(f.largerSide)} '
+                      '${f.limb.toLowerCase()} is '
+                      '${(f.difference * 100).toStringAsFixed(1)}% bigger '
+                      'than the ${otherSide(f.largerSide)}, in your last '
+                      '$kAsymmetrySessions sessions. Start unilateral work '
+                      'with the ${otherSide(f.largerSide)} side.',
+                    )
+                  : _bullet(
+                      context,
+                      Icons.help_outline_rounded,
+                      c.textMuted,
+                      '${f.limb}: ${sideName(f.largerSide)} side '
+                      '${(f.difference * 100).toStringAsFixed(1)}% bigger '
+                      'this time. Measure again to confirm.',
+                    ),
+          ],
+
+          // Trends
+          if (trends.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Changes',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final e in trends.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        e.key.label.replaceAll(' (optional)', ''),
+                        style: TextStyle(color: c.textSecondary, fontSize: 13),
+                      ),
+                    ),
+                    Text(
+                      '${e.value.to.toStringAsFixed(1)} cm  ',
+                      style: TextStyle(color: c.textPrimary, fontSize: 13),
+                    ),
+                    SizedBox(
+                      width: 92,
+                      child: Text(
+                        '${_signed(e.value.change)} '
+                        '(${_signed(e.value.percent * 100)}%)',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(color: c.textMuted, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (fat.length >= 2)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  'Body fat: ${fat.last.toStringAsFixed(1)}% '
+                  '(${_signed(fat.last - fat.first)} points)',
+                  style: TextStyle(color: c.textSecondary, fontSize: 13),
+                ),
+              ),
+            if (suspect)
+              _bullet(
+                context,
+                Icons.warning_amber_rounded,
+                kVolumeHigh,
+                'Your waist grew at least as fast as your limbs, so part of '
+                'that size is likely fat rather than muscle.',
+              ),
+            Text(
+              'Since your first measurement in the last 12 weeks.',
+              style: _mutedStyle(context),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Text(
+              'Measure again in a week or two to see changes.',
+              style: _mutedStyle(context),
+            ),
+          ],
+
+          // Proportions
+          if (ratios.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Proportions',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            for (final r in ratios)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.label,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(r.description, style: _mutedStyle(context)),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      r.value.toStringAsFixed(2),
+                      style: TextStyle(color: c.textPrimary, fontSize: 13),
+                    ),
+                    if (r.previous case final p?)
+                      SizedBox(
+                        width: 56,
+                        child: Text(
+                          _signed(r.value - p, digits: 2),
+                          textAlign: TextAlign.end,
+                          style: TextStyle(color: c.textMuted, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Text(
+              'There is no ideal ratio. Check that each one moves the way '
+              'your goal needs.',
+              style: _mutedStyle(context),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Widget _legend(BuildContext context, OverviewMode mode) {
+  final c = context.colors;
+  if (mode != OverviewMode.strength) {
     Widget item(Color color, String label) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -970,12 +1596,22 @@ Widget _legend(BuildContext context, {required bool isRecovery}) {
       child: Wrap(
         spacing: 14,
         runSpacing: 6,
-        children: [
-          item(kMuscleUntrained, 'Not trained'),
-          item(kMuscleFatigued, 'Fatigued <30%'),
-          item(kMuscleRecovering, 'Recovering 30–90%'),
-          item(kMuscleRecovered, 'Recovered 90%+'),
-        ],
+        children: mode == OverviewMode.recovery
+            ? [
+                item(kMuscleUntrained, 'Not trained'),
+                item(kMuscleFatigued, 'Fatigued <30%'),
+                item(kMuscleRecovering, 'Recovering 30–90%'),
+                item(kMuscleRecovered, 'Recovered 90%+'),
+              ]
+            : [
+                item(kVolumeNone, 'Not trained'),
+                item(kVolumeLow, 'Low <${kTargetLow.round()}'),
+                item(
+                  kVolumeAdequate,
+                  'Adequate ${kTargetLow.round()}–${kTargetHigh.round()}',
+                ),
+                item(kVolumeHigh, 'High >${kTargetHigh.round()} sets/wk'),
+              ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/rpe_info_sheet.dart';
 
 CorelyColors _workoutPalette(BuildContext context) {
   final theme = Theme.of(context);
@@ -759,9 +760,23 @@ class _StartTrainPageState extends State<StartTrainPage> {
                     const SizedBox(width: 8),
                     Expanded(child: _WorkoutColumnLabel('Weight')),
                     const SizedBox(width: 8),
-                    const SizedBox(
+                    SizedBox(
                       width: 76,
-                      child: _WorkoutColumnLabel('RPE'),
+                      child: InkWell(
+                        onTap: () => showRpeInfo(context),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Row(
+                          children: [
+                            const _WorkoutColumnLabel('RPE'),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 13,
+                              color: palette.textMuted,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
