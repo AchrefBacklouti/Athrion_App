@@ -10,6 +10,9 @@ import 'package:main_build/Views/main_app/stats/fitness_overview_page.dart';
 import 'package:main_build/Views/main_app/stats/stats_page_content.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
+import 'package:main_build/data/achievement_service.dart';
+import 'package:main_build/data/challenge_claim_service.dart';
+import 'package:main_build/Views/main_app/stats/athlete_page.dart';
 
 void main() {
   late Directory dir;
@@ -19,6 +22,8 @@ void main() {
     Hive.init(dir.path);
     await DailyTrackingService.init();
     await MuscleRecoveryService.init();
+    await ChallengeClaimService.init();
+    await AchievementService.init();
   });
 
   tearDown(() async {
@@ -64,5 +69,34 @@ void main() {
     expect(find.text('Balance Overview:'), findsOneWidget);
     expect(find.text('Balance Score'), findsOneWidget);
     expect(find.text('Recovery details'), findsNothing);
+  });
+
+  testWidgets('Hunter Status shows live XP and opens the athlete page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ThemeScope(
+        controller: ThemeProvider(),
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(body: StatsPageContent()),
+        ),
+      ),
+    );
+
+    // Live data instead of the old placeholder text.
+    expect(find.text('LV 1 · ROOKIE ATHLETE'), findsOneWidget);
+    expect(find.text('0 / 100 XP'), findsOneWidget);
+    expect(find.text('USER PROFILE'), findsNothing);
+
+    // Tapping anywhere on the card (not just the avatar) opens the page.
+    await tester.tap(find.text('[ HUNTER STATUS ]'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AthleteProfilePage), findsOneWidget);
+    expect(find.text('Rookie Athlete  ·  Level 1'), findsOneWidget);
   });
 }

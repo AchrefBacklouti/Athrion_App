@@ -44,6 +44,8 @@ dependencies:
   supabase_flutter: ^2.9.0
   url_launcher: ^6.3.0
   xml: ^6.6.1
+  pedometer: ^4.2.0
+  permission_handler: ^13.0.2
 
 dev_dependencies:
   flutter_test:
@@ -82,8 +84,7 @@ flutter:
     - assets/img/plans/wendler.png
 
     
-    - assets/img/logo_dark.png
-    - assets/img/logo_light.png
+    - assets/img/logo.png
     - assets/img/bot.png
     - assets/img/achieve.png
     - assets/img/search.png

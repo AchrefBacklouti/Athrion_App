@@ -18,6 +18,10 @@ import 'package:main_build/data/supabase_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:main_build/data/tip_of_the_day_service.dart';
+import 'package:main_build/data/achievement_service.dart';
+import 'package:main_build/data/challenge_claim_service.dart';
+import 'package:main_build/data/avatar_service.dart';
+import 'package:main_build/data/step_counter_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +34,10 @@ void main() async {
   await DailyTrackingService.init();
   await MuscleRecoveryService.init();
   await TipOfTheDayService.init();
+  await ChallengeClaimService.init();
+  await AchievementService.init();
+  await AvatarService.init();
+  await StepCounterService.init();
   runApp(CorelyApp());
 }
 

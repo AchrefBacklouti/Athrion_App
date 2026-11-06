@@ -75,10 +75,8 @@ class _LoadingPageState extends State<LoadingPage>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Image.asset(
-                isDarkMode
-                    ? 'assets/img/logo_dark.png'
-                    : 'assets/img/logo_light.png',
-                width: 200,
+                'assets/img/logo.png',
+                width: 260,
               ),
               const SizedBox(height: 20),
               Text(

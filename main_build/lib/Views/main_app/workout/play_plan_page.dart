@@ -247,6 +247,8 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
         dayName: dayName,
         durationSeconds: durationSeconds,
         inputs: inputs,
+        planExercises: exercises,
+        planCategory: widget.plan.category?.name,
       );
       await MuscleRecoveryService.recordWorkout(
         exercises: exercises,

@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:main_build/Models/achievement.dart';
+import 'package:main_build/Views/main_app/stats/achievements_page.dart';
+import 'package:main_build/data/achievement_service.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/main_app/ai_chat_page.dart';
 import 'package:main_build/Views/main_app/chat_history_page.dart';
@@ -9,6 +14,12 @@ import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:main_build/Views/main_app/nutrition/nutrition_page_content.dart';
 import 'package:main_build/Views/main_app/settings_page.dart';
 import 'package:main_build/Views/main_app/stats/stats_page_content.dart';
+import 'package:main_build/Views/main_app/stats/athlete_page.dart';
+import 'package:main_build/Controllers/user_provider.dart';
+import 'package:main_build/data/avatar_service.dart';
+import 'package:main_build/Views/SharedWidgets/level_up_overlay.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:main_build/Views/main_app/workout/workout_page_content.dart';
 
 // ─────────────────────────────────────────────
@@ -44,16 +55,65 @@ class _MainShellPageState extends State<MainShellPage> {
   bool _hasUnreadAiMessage = true;
   late final PageController _pageCtrl;
 
+  StreamSubscription<List<AchievementDef>>? _unlockSub;
+  StreamSubscription<LevelUp>? _levelUpSub;
+  bool _levelUpShowing = false;
+
   @override
   void initState() {
     super.initState();
     _pageCtrl = PageController();
+    // The shell stays mounted under every pushed page, and the messenger is
+    // app-wide, so this shows wherever the user is when they unlock one.
+    _unlockSub = AchievementService.unlockedStream.listen(_showUnlocked);
+    _levelUpSub = AchievementService.levelUpStream.listen(_showLevelUp);
   }
 
   @override
   void dispose() {
+    _unlockSub?.cancel();
+    _levelUpSub?.cancel();
     _pageCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _showLevelUp(LevelUp levelUp) async {
+    if (_levelUpShowing) return;
+    _levelUpShowing = true;
+    // Let the athlete page's XP orbs land / the workout summary appear first.
+    await Future.delayed(const Duration(milliseconds: 900));
+    if (mounted) await LevelUpOverlay.show(context, levelUp);
+    _levelUpShowing = false;
+  }
+
+  void _showUnlocked(List<AchievementDef> defs) {
+    if (!mounted || defs.isEmpty) return;
+    final xp = defs.fold<int>(0, (sum, d) => sum + d.xp);
+    final names = defs.map((d) => d.title).join(', ');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        content: Row(
+          children: [
+            const Icon(Icons.emoji_events_rounded, color: Color(0xFFf5c060)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${defs.length == 1 ? 'Achievement' : 'Achievements'} '
+                'unlocked: $names  +$xp XP',
+              ),
+            ),
+          ],
+        ),
+        action: SnackBarAction(
+          label: 'View',
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const AchievementsPage())),
+        ),
+      ),
+    );
   }
 
   static const _navIcons = [
@@ -413,7 +473,6 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 8, 10),
@@ -421,33 +480,15 @@ class _TopBar extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Image.asset(
-            isDark ? 'assets/img/logo_dark.png' : 'assets/img/logo_light.png',
-            width: 75,
+            'assets/img/logo.png',
+            width: 110,
           ),
           Row(
             children: [
-              // Avatar — accent gradient, icon colour uses background token
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      AppTheme.accent,
-                      AppTheme.accent.withValues(alpha: 0.6),
-                    ],
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.person,
-                  size: 18,
-                  // Black in both modes — accent is always light enough
-                  color: Colors.black,
-                ),
+              // Avatar — opens the profile snapshot sheet
+              GestureDetector(
+                onTap: () => _showProfileSheet(context),
+                child: const _Avatar(size: 34, iconSize: 18),
               ),
 
               const SizedBox(width: 10),
@@ -475,6 +516,287 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProfileSheet(BuildContext context) {
+    final c = context.colors;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => AnimatedBuilder(
+        animation: UserProvider.instance,
+        builder: (sheetContext, _) {
+          final profile = UserProvider.instance.userProfile;
+          final name = profile?.fullName.isNotEmpty == true
+              ? profile!.fullName
+              : 'Ash';
+          final goal = profile?.goal ?? 'Set your goal in onboarding';
+          final weight = profile?.weight != null
+              ? '${profile!.weight!.toStringAsFixed(1)} ${profile.weightUnit ?? 'kg'}'
+              : 'Add your current weight';
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _EditableAvatar(userId: profile?.userId),
+                const SizedBox(height: 12),
+                Text(
+                  name,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  decoration: BoxDecoration(
+                    color: c.surfaceRaised,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.border),
+                  ),
+                  child: Column(
+                    children: [
+                      _ProfileRow(
+                        icon: Icons.flag_outlined,
+                        label: 'Goal',
+                        value: goal,
+                      ),
+                      Divider(height: 1, color: c.border),
+                      _ProfileRow(
+                        icon: Icons.monitor_weight_outlined,
+                        label: 'Current Weight',
+                        value: weight,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      openAthleteProfile(context);
+                    },
+                    child: const Text('View Athlete Profile'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.size, required this.iconSize});
+
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Uint8List?>(
+      valueListenable: AvatarService.avatar,
+      builder: (context, bytes, _) => Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppTheme.accent, AppTheme.accent.withValues(alpha: 0.6)],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: bytes != null
+            ? Image.memory(
+                bytes,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              )
+            // Black in both modes — accent is always light enough
+            : Icon(Icons.person, size: iconSize, color: Colors.black),
+      ),
+    );
+  }
+}
+
+// Avatar with an edit badge; tapping it lets the user pick or remove a photo.
+class _EditableAvatar extends StatelessWidget {
+  const _EditableAvatar({required this.userId});
+
+  final String? userId;
+
+  Future<void> _pickPhoto(BuildContext context) async {
+    final id = userId;
+    if (id == null) return;
+    final xfile = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 512,
+      maxHeight: 512,
+      imageQuality: 85,
+    );
+    if (xfile == null) return;
+    await AvatarService.save(id, await xfile.readAsBytes());
+  }
+
+  void _showOptions(BuildContext context) {
+    final c = context.colors;
+    if (userId == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('No profile loaded yet.')));
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (optionsContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.photo_library_outlined, color: c.accent),
+                title: Text(
+                  'Choose from gallery',
+                  style: TextStyle(color: c.textPrimary),
+                ),
+                onTap: () {
+                  Navigator.pop(optionsContext);
+                  _pickPhoto(context);
+                },
+              ),
+              if (AvatarService.avatar.value != null)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                  ),
+                  title: const Text(
+                    'Remove photo',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
+                  onTap: () {
+                    Navigator.pop(optionsContext);
+                    AvatarService.remove(userId!);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return GestureDetector(
+      onTap: () => _showOptions(context),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const _Avatar(size: 72, iconSize: 36),
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: c.accent,
+                shape: BoxShape.circle,
+                border: Border.all(color: c.surface, width: 2),
+              ),
+              child: const Icon(
+                Icons.camera_alt_outlined,
+                size: 13,
+                color: Colors.black,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: c.accent, size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(color: c.textMuted, fontSize: 12)),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

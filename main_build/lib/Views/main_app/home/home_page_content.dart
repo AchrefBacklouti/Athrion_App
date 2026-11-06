@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:main_build/Controllers/user_provider.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
-import 'package:main_build/data/supabase_service.dart';
+import 'package:main_build/data/step_counter_service.dart';
 import 'package:main_build/data/tip_of_the_day_service.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/data/weekly_schedule.dart';
+import 'package:main_build/data/achievement_service.dart';
+import 'package:main_build/Views/main_app/stats/athlete_page.dart';
 
 CorelyColors _palette(BuildContext context) {
   final theme = Theme.of(context);
@@ -44,7 +46,7 @@ class HomePageContent extends StatelessWidget {
               const SizedBox(height: 20),
               const _SectionLabel('Daily Steps'),
               const SizedBox(height: 10),
-              DailyStepsSection(userId: profile?.userId),
+              const DailyStepsSection(),
               const SizedBox(height: 20),
               const _SectionLabel('Achievements'),
               const SizedBox(height: 10),
@@ -64,47 +66,21 @@ class HomePageContent extends StatelessWidget {
   }
 }
 
-class DailyStepsSection extends StatefulWidget {
-  const DailyStepsSection({super.key, required this.userId});
-
-  final String? userId;
-
-  @override
-  State<DailyStepsSection> createState() => _DailyStepsSectionState();
-}
-
-class _DailyStepsSectionState extends State<DailyStepsSection> {
-  late Future<int?> _stepsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _stepsFuture = _loadSteps();
-  }
-
-  @override
-  void didUpdateWidget(covariant DailyStepsSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId) {
-      _stepsFuture = _loadSteps();
-    }
-  }
-
-  Future<int?> _loadSteps() async {
-    final userId = widget.userId;
-    if (userId == null || userId.isEmpty) {
-      return null;
-    }
-    return SupabaseService.getLocalDailySteps(userId);
-  }
+class DailyStepsSection extends StatelessWidget {
+  const DailyStepsSection({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<int?>(
-      future: _stepsFuture,
-      builder: (context, snapshot) {
-        return StepsCard(steps: snapshot.data);
-      },
+    return ValueListenableBuilder<StepTrackingStatus>(
+      valueListenable: StepCounterService.status,
+      builder: (context, status, _) => ValueListenableBuilder<int?>(
+        valueListenable: StepCounterService.todaySteps,
+        builder: (context, steps, _) => StepsCard(
+          steps: steps,
+          goal: StepCounterService.dailyGoal,
+          status: status,
+        ),
+      ),
     );
   }
 }
@@ -266,8 +242,14 @@ class _StreakAndFocusRow extends StatelessWidget {
 class StepsCard extends StatefulWidget {
   final int? steps;
   final int goal;
+  final StepTrackingStatus status;
 
-  const StepsCard({super.key, required this.steps, this.goal = 10000});
+  const StepsCard({
+    super.key,
+    required this.steps,
+    this.goal = 10000,
+    this.status = StepTrackingStatus.tracking,
+  });
 
   @override
   State<StepsCard> createState() => _StepsCardState();
@@ -353,15 +335,43 @@ class _StepsCardState extends State<StepsCard>
           ),
           const SizedBox(height: 16),
           Text(
-            widget.steps == null
-                ? 'Connect step tracking later to show real progress.'
-                : 'Stay moving to reach your goal!',
+            _message,
             textAlign: TextAlign.center,
             style: TextStyle(color: palette.textSecondary, fontSize: 13),
           ),
+          if (widget.status == StepTrackingStatus.denied) ...[
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: StepCounterService.start,
+                  child: const Text('Try again'),
+                ),
+                TextButton(
+                  onPressed: StepCounterService.openSettings,
+                  child: const Text('Open settings'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  String get _message {
+    switch (widget.status) {
+      case StepTrackingStatus.denied:
+        return 'Allow physical activity access to count your steps.';
+      case StepTrackingStatus.unavailable:
+        return "This device doesn't have a step sensor.";
+      case StepTrackingStatus.starting:
+      case StepTrackingStatus.tracking:
+        if (widget.steps == null) return 'Start walking — steps show up here.';
+        if (widget.steps! >= widget.goal) return 'Goal reached — nice work! 🎉';
+        return 'Stay moving to reach your goal!';
+    }
   }
 
   Widget _buildRing(BuildContext context, double progress) {
@@ -406,41 +416,167 @@ class _StepsCardState extends State<StepsCard>
 }
 
 // ─── Achievements ─────────────────────────────────────────────────────────────
-class _AchievementsSection extends StatelessWidget {
+// Level, unlock count, latest unlocks and the closest locked achievement.
+// Tap to open the full list.
+class _AchievementsSection extends StatefulWidget {
   const _AchievementsSection();
+
+  @override
+  State<_AchievementsSection> createState() => _AchievementsSectionState();
+}
+
+class _AchievementsSectionState extends State<_AchievementsSection> {
+  @override
+  void initState() {
+    super.initState();
+    AchievementService.changes.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    AchievementService.changes.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = _palette(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.surfaceRaised,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'No achievements yet',
-            style: TextStyle(
-              color: palette.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+    final statuses = AchievementService.statuses();
+    final level = AchievementService.currentLevel();
+    final unlocked = statuses.where((s) => s.isUnlocked).toList()
+      ..sort((a, b) => b.unlockedAt!.compareTo(a.unlockedAt!));
+    final newCount = statuses.where((s) => s.isNew).length;
+    final locked = statuses.where((s) => !s.isUnlocked).toList()
+      ..sort((a, b) => b.fraction.compareTo(a.fraction));
+    final next = locked.isEmpty ? null : locked.first;
+
+    return GestureDetector(
+      // Same page as the Hunter Status card on the stats tab.
+      onTap: () => openAthleteProfile(context),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: palette.surfaceRaised,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Level ${level.level}',
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    level.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: palette.textMuted, fontSize: 12),
+                  ),
+                ),
+                if (newCount > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.accent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$newCount new',
+                      style: TextStyle(
+                        color: palette.background,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right, color: palette.textMuted, size: 20),
+              ],
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Your real progress will appear here as you train and track data.',
-            style: TextStyle(
-              color: palette.textSecondary,
-              fontSize: 12,
-              height: 1.4,
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: level.xpIntoLevel / level.xpForLevel,
+                minHeight: 6,
+                backgroundColor: palette.border,
+                valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              '${level.xpIntoLevel} / ${level.xpForLevel} XP to level '
+              '${level.level + 1} · ${unlocked.length} of '
+              '${statuses.length} achievements',
+              style: TextStyle(color: palette.textMuted, fontSize: 11),
+            ),
+            if (unlocked.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final s in unlocked.take(5))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Tooltip(
+                        message: s.def.title,
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: s.def.iconColor.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: s.def.iconColor.withValues(
+                                alpha: s.isNew ? 0.9 : 0.35,
+                              ),
+                            ),
+                          ),
+                          child: Icon(
+                            s.def.icon,
+                            color: s.def.iconColor,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (next != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Next: ${next.def.title} · ${next.progressLabel}',
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                next.def.description,
+                style: TextStyle(color: palette.textMuted, fontSize: 11),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

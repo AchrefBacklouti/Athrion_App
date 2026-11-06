@@ -54,9 +54,7 @@ class StartPage extends StatelessWidget {
                 children: [
                   const SizedBox(height: 50),
                   Image.asset(
-                    isDark
-                        ? 'assets/img/logo_dark.png'
-                        : 'assets/img/logo_light.png',
+                    'assets/img/logo.png',
                     fit: BoxFit.cover,
                   ),
                   const SizedBox(height: 16),

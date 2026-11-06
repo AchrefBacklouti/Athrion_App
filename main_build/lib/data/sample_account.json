@@ -43,21 +43,21 @@
         "title": "Push day",
         "duration": "45 mins",
         "exercises": "6 moves",
-        "imageAsset": "assets/img/logo_light.png",
+        "imageAsset": "assets/img/logo.png",
         "difficulty": 2
       },
       {
         "title": "Pull day",
         "duration": "45 mins",
         "exercises": "69 moves",
-        "imageAsset": "assets/img/logo_light.png",
+        "imageAsset": "assets/img/logo.png",
         "difficulty": 4
       },
       {
         "title": "Lower body",
         "duration": "50 mins",
         "exercises": "7 moves",
-        "imageAsset": "assets/img/logo_light.png",
+        "imageAsset": "assets/img/logo.png",
         "difficulty": 3
       }
     ],
@@ -66,14 +66,14 @@
         "title": "Full body express",
         "duration": "30 mins",
         "exercises": "5 moves",
-        "imageAsset": "assets/img/logo_light.png",
+        "imageAsset": "assets/img/logo.png",
         "difficulty": 2
       },
       {
         "title": "HIIT cardio",
         "duration": "18 mins",
         "exercises": "6 rounds",
-        "imageAsset": "assets/img/logo_light.png",
+        "imageAsset": "assets/img/logo.png",
         "difficulty": 4
       }
     ]

@@ -1,20 +1,58 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Controllers/user_provider.dart';
 import 'package:main_build/Views/main_app/stats/achievements_page.dart';
+import 'package:main_build/Models/achievement.dart';
+import 'package:main_build/data/achievement_service.dart';
+import 'package:main_build/data/challenge_claim_service.dart';
+import 'package:main_build/data/avatar_service.dart';
+
+/// Opens the athlete page (level, XP, challenges, achievements). Every entry
+/// point — the home Achievements card and the stats Hunter Status card —
+/// goes through here so they always land on the same page.
+Future<void> openAthleteProfile(BuildContext context) {
+  final level = AchievementService.currentLevel();
+  final name = UserProvider.instance.userProfile?.fullName ?? '';
+  return Navigator.of(context).push(
+    PageRouteBuilder(
+      pageBuilder: (_, a, __) => AthleteProfilePage(
+        athleteName: name.isNotEmpty ? name : 'Ash',
+        athleteSubtitle: level.title,
+        level: level.level,
+        currentXp: level.xpIntoLevel,
+        maxXp: level.xpForLevel,
+      ),
+      transitionsBuilder: (_, a, __, child) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+      transitionDuration: const Duration(milliseconds: 380),
+    ),
+  );
+}
 
 // ─────────────────────────────────────────────
 // Data model for a claimable workout
 // ─────────────────────────────────────────────
 class WorkoutChallenge {
+  /// Stable key stored with each claim — never rename a shipped id.
+  final String id;
   final String title;
   final int xp;
+
+  /// Repeatable challenges can be claimed once per day, others once ever.
   final bool repeatable;
   final IconData icon;
   final Color iconColor;
   bool claimed;
 
   WorkoutChallenge({
+    required this.id,
     required this.title,
     required this.xp,
     required this.repeatable,
@@ -174,13 +212,15 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
 
   late final List<WorkoutChallenge> _workouts = [
     WorkoutChallenge(
+      id: 'strength_session',
       title: 'Foundational Strength Training (Day 1)',
       xp: 122,
       repeatable: true,
       icon: Icons.fitness_center,
-      iconColor: const Color(0xFFc9a6f5),
+      iconColor: AppTheme.accent,
     ),
     WorkoutChallenge(
+      id: 'cardio_hiit',
       title: 'Focus Cardio Session (High Intensity)',
       xp: 122,
       repeatable: true,
@@ -188,6 +228,7 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
       iconColor: const Color(0xFFf0a050),
     ),
     WorkoutChallenge(
+      id: 'run_5k',
       title: 'Endurance Challenge: 5K timed run',
       xp: 250,
       repeatable: false,
@@ -195,14 +236,15 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
       iconColor: const Color(0xFF68c87a),
     ),
     WorkoutChallenge(
+      id: 'meal_logged',
       title: 'Nutritional Compliance (Meal Logged)',
       xp: 80,
       repeatable: true,
       icon: Icons.restaurant,
-      iconColor: const Color(0xFF81b4f5),
-      claimed: true,
+      iconColor: AppTheme.accent_2,
     ),
     WorkoutChallenge(
+      id: 'week_full_body',
       title: 'End-of-Week Full Body Challenge',
       xp: 40,
       repeatable: true,
@@ -211,10 +253,21 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
     ),
   ];
 
+  // Real level/XP (workouts + claims + achievements). The widget's
+  // level/XP parameters are only used if the service isn't available.
+  late LevelInfo? _level;
+  int get _maxXp => _level?.xpForLevel ?? widget.maxXp;
+  int get _levelNumber => _level?.level ?? widget.level;
+  String get _subtitle => _level?.title ?? widget.athleteSubtitle;
+
   @override
   void initState() {
     super.initState();
-    _currentXp = widget.currentXp.toDouble();
+    _level = _readLevel();
+    for (final w in _workouts) {
+      w.claimed = _isClaimed(w);
+    }
+    _currentXp = (_level?.xpIntoLevel ?? widget.currentXp).toDouble();
     _displayedXp = _currentXp;
 
     _xpAnimCtrl = AnimationController(
@@ -227,17 +280,65 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
         )..addListener(() {
           setState(() => _displayedXp = _xpAnim.value);
         });
+    // Claims can unlock achievements, which add more XP shortly after.
+    AchievementService.changes.addListener(_syncLevel);
   }
 
   @override
   void dispose() {
+    AchievementService.changes.removeListener(_syncLevel);
     _xpAnimCtrl.dispose();
     super.dispose();
   }
 
+  static LevelInfo? _readLevel() {
+    try {
+      return AchievementService.currentLevel();
+    } catch (_) {
+      return null; // storage not opened (e.g. widget previews)
+    }
+  }
+
+  static bool _isClaimed(WorkoutChallenge w) {
+    try {
+      return ChallengeClaimService.isClaimed(w.id, repeatable: w.repeatable);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Moves the bar to the stored XP. Waits while orbs are still flying so
+  /// the animation isn't cut short; the last orb calls this again.
+  void _syncLevel() {
+    if (!mounted || _orbs.isNotEmpty) return;
+    final level = _readLevel();
+    if (level == null) return;
+    final levelledUp = level.level != _levelNumber;
+    setState(() => _level = level);
+    _animateXpTo(
+      level.xpIntoLevel.toDouble(),
+      from: levelledUp ? 0 : _displayedXp,
+    );
+  }
+
+  void _animateXpTo(double target, {required double from}) {
+    _currentXp = target;
+    _xpAnim =
+        Tween<double>(begin: from, end: target).animate(
+          CurvedAnimation(parent: _xpAnimCtrl, curve: Curves.easeOut),
+        )..addListener(() {
+          setState(() => _displayedXp = _xpAnim.value);
+        });
+    _xpAnimCtrl
+      ..reset()
+      ..forward();
+  }
+
   // ── Called per orb landing ──────────────────
   void _onOrbLand(double xpChunk) {
-    final newXp = (_currentXp + xpChunk).clamp(0.0, widget.maxXp.toDouble());
+    // Fills up to the end of the bar; a level-up is applied by _syncLevel
+    // once the last orb lands.
+    final newXp = (_currentXp + xpChunk).clamp(0.0, _maxXp.toDouble());
     _currentXp = newXp;
 
     // Re-drive the tween from the current displayed value to the new target
@@ -259,7 +360,7 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
     final pos = ro.localToGlobal(Offset.zero);
     final size = ro.size;
     // Target the fill edge (current progress point)
-    final fraction = (_displayedXp / widget.maxXp).clamp(0.0, 1.0);
+    final fraction = (_displayedXp / _maxXp).clamp(0.0, 1.0);
     return Offset(pos.dx + size.width * fraction, pos.dy + size.height / 2);
   }
 
@@ -268,16 +369,23 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
     if (w.claimed) return;
     setState(() => w.claimed = true);
 
+    // Save first; the orbs are just the animation.
+    ChallengeClaimService.claim(w.id, xp: w.xp, repeatable: w.repeatable).then((
+      saved,
+    ) {
+      if (!saved && mounted) setState(() => w.claimed = _isClaimed(w));
+    });
+
     const orbCount = 8;
     final xpPerOrb = w.xp / orbCount;
     final barTarget = _getBarTarget();
 
     const orbColors = [
-      Color(0xFFc9a6f5),
-      Color(0xFFa880e0),
-      Color(0xFFe0c4ff),
-      Color(0xFF9070c0),
-      Color(0xFFd4a8ff),
+      AppTheme.accent,
+      AppTheme.accent_2,
+      Color(0xFF5C9BFF),
+      Color(0xFF7FDBFF),
+      Color(0xFF448AFF),
     ];
 
     for (int i = 0; i < orbCount; i++) {
@@ -293,6 +401,9 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
         onLand: () {
           _onOrbLand(xpPerOrb);
           setState(() => _orbs.remove(orb));
+          // Last orb: settle on the stored XP (handles level-ups and any
+          // achievement the claim unlocked).
+          if (_orbs.isEmpty) _syncLevel();
         },
       );
 
@@ -302,19 +413,21 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Scaffold(
-      backgroundColor: const Color(0xFF111015),
+      backgroundColor: c.background,
+      appBar: AppBar(title: const Text('Athlete Profile')),
       body: Stack(
         children: [
           SafeArea(
+            top: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeader(context),
-                _buildAthleteRow(),
-                const SizedBox(height: 12),
-                _buildSectionLabel('Available Workouts'),
-                const SizedBox(height: 8),
+                _buildAthleteRow(context),
+                const SizedBox(height: 20),
+                _buildSectionLabel(context, 'Available Workouts'),
+                const SizedBox(height: 10),
                 Expanded(child: _buildWorkoutList()),
                 _buildAchievementsButton(context),
               ],
@@ -327,92 +440,80 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
     );
   }
 
-  // ── Top nav bar ──────────────────────────────
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        children: [
-          _CircleIconButton(
-            icon: Icons.arrow_back,
-            onTap: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            'back',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.3),
-              fontSize: 11,
-              letterSpacing: 2,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ── Athlete identity row ──────────────────────
-  Widget _buildAthleteRow() {
-    final xpFraction = (_displayedXp / widget.maxXp).clamp(0.0, 1.0);
+  Widget _buildAthleteRow(BuildContext context) {
+    final c = context.colors;
+    final xpFraction = (_displayedXp / _maxXp).clamp(0.0, 1.0);
+    final initial = widget.athleteName.isNotEmpty
+        ? widget.athleteName[0].toUpperCase()
+        : 'A';
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1a1726),
-        border: Border.all(color: const Color(0xFF2a2733)),
-        borderRadius: BorderRadius.circular(12),
+        color: c.surface,
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          // Avatar
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF7b5ea7), width: 2),
-              gradient: const LinearGradient(
-                colors: [Color(0xFF3d2f5a), Color(0xFF1f1b2e)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: const Center(
-              child: Text(
-                'A',
-                style: TextStyle(
-                  color: Color(0xFFc9a6f5),
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+          // Avatar — the user's photo if set, otherwise their initial
+          ValueListenableBuilder<Uint8List?>(
+            valueListenable: AvatarService.avatar,
+            builder: (context, bytes, _) => Container(
+              width: 52,
+              height: 52,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.accent,
+                    AppTheme.accent.withValues(alpha: 0.6),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
               ),
+              alignment: Alignment.center,
+              child: bytes != null
+                  ? Image.memory(
+                      bytes,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    )
+                  : Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           // Name + level
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildSectionLabel('Athlete Status'),
-                const SizedBox(height: 2),
                 Text(
                   widget.athleteName,
-                  style: const TextStyle(
-                    color: Color(0xFFe8e0f5),
+                  style: TextStyle(
+                    color: c.textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
-                  '${widget.athleteSubtitle}  ·  Level ${widget.level}',
-                  style: const TextStyle(
-                    color: Color(0xFF7a6e90),
-                    fontSize: 11,
-                  ),
+                  '$_subtitle  ·  Level $_levelNumber',
+                  style: TextStyle(color: c.textSecondary, fontSize: 12),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 // XP bar — keyed so we can find its position
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -421,32 +522,21 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
                     child: LinearProgressIndicator(
                       value: xpFraction,
                       minHeight: 6,
-                      backgroundColor: const Color(0xFF2a2538),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFF9070c0),
-                      ),
+                      backgroundColor: c.border,
+                      valueColor: AlwaysStoppedAnimation<Color>(c.accent),
                     ),
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  '${_displayedXp.round()} / $_maxXp XP',
+                  style: TextStyle(
+                    color: c.accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          // XP chip
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1f1b2e),
-              border: Border.all(color: const Color(0xFF3a3450)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '${_displayedXp.round()} / ${widget.maxXp} XP',
-              style: const TextStyle(
-                color: Color(0xFFc9a6f5),
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
             ),
           ),
         ],
@@ -457,9 +547,9 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
   // ── Scrollable workout list ───────────────────
   Widget _buildWorkoutList() {
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       itemCount: _workouts.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (_, i) => _WorkoutRow(
         challenge: _workouts[i],
         onClaim: (Offset btnCenter) => _claimXp(_workouts[i], btnCenter),
@@ -468,63 +558,60 @@ class _AthleteProfilePageState extends State<AthleteProfilePage>
   }
 
   Widget _buildAchievementsButton(BuildContext context) {
+    final c = context.colors;
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const AchievementsPage()),
       ),
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        margin: const EdgeInsets.fromLTRB(20, 8, 20, 16),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: context.colors.surfaceRaised,
-          border: Border.all(color: const Color(0xFF3a2f52)),
-          borderRadius: BorderRadius.circular(12),
+          color: c.surfaceRaised,
+          border: Border.all(color: c.border),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
             Image.asset('assets/img/achieve.png', width: 30, height: 30),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Achievements',
                     style: TextStyle(
-                      color: Color(0xFFe8e0f5),
+                      color: c.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  SizedBox(height: 1),
+                  const SizedBox(height: 1),
                   Text(
                     'See Achievements',
-                    style: TextStyle(color: Color(0xFF7a6e90), fontSize: 11),
+                    style: TextStyle(color: c.textMuted, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Color(0xFF7b5ea7),
-              size: 22,
-            ),
+            Icon(Icons.chevron_right_rounded, color: c.textMuted, size: 22),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSectionLabel(String text) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16),
+  Widget _buildSectionLabel(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
     child: Text(
-      '[ ${text.toUpperCase()} ]',
-      style: const TextStyle(
-        color: Color(0xFF4a4460),
-        fontSize: 9,
-        letterSpacing: 2,
-        fontFamily: 'monospace',
+      text.toUpperCase(),
+      style: TextStyle(
+        color: context.colors.textMuted,
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 1.8,
       ),
     ),
   );
@@ -542,12 +629,13 @@ class _WorkoutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1a1726),
-        border: Border.all(color: const Color(0xFF2a2733)),
-        borderRadius: BorderRadius.circular(10),
+        color: c.surface,
+        border: Border.all(color: c.border),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
@@ -556,12 +644,12 @@ class _WorkoutRow extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: const Color(0xFF232030),
+              color: challenge.iconColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(challenge.icon, color: challenge.iconColor, size: 18),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           // Title + XP label
           Expanded(
             child: Column(
@@ -569,9 +657,9 @@ class _WorkoutRow extends StatelessWidget {
               children: [
                 Text(
                   challenge.title,
-                  style: const TextStyle(
-                    color: Color(0xFFd0c8e8),
-                    fontSize: 12,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                   maxLines: 1,
@@ -580,12 +668,10 @@ class _WorkoutRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '+${challenge.xp} XP'
-                  '${challenge.repeatable ? ' · Repeatable' : ''}',
+                  '${challenge.repeatable ? ' · Daily' : ''}',
                   style: TextStyle(
-                    color: challenge.claimed
-                        ? const Color(0xFF4a6640)
-                        : const Color(0xFF7a6e90),
-                    fontSize: 10,
+                    color: challenge.claimed ? c.textMuted : c.textSecondary,
+                    fontSize: 11,
                     decoration: challenge.claimed
                         ? TextDecoration.lineThrough
                         : TextDecoration.none,
@@ -612,20 +698,19 @@ class _WorkoutRow extends StatelessWidget {
                 duration: const Duration(milliseconds: 250),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 6,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: challenge.claimed
-                      ? const Color(0xFF2e2a42)
-                      : const Color(0xFF7b5ea7),
-                  borderRadius: BorderRadius.circular(6),
+                  color: challenge.claimed ? c.surfaceRaised : c.accent,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: challenge.claimed ? c.border : c.accent,
+                  ),
                 ),
                 child: Text(
                   challenge.claimed ? 'CLAIMED' : 'CLAIM XP',
                   style: TextStyle(
-                    color: challenge.claimed
-                        ? const Color(0xFF5a5070)
-                        : const Color(0xFFe8d8ff),
+                    color: challenge.claimed ? c.textMuted : Colors.black,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.5,
@@ -635,33 +720,6 @@ class _WorkoutRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// Small reusable circle icon button
-// ─────────────────────────────────────────────
-class _CircleIconButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _CircleIconButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF1f1b2e),
-          border: Border.all(color: const Color(0xFF2e2a3e)),
-        ),
-        child: Icon(icon, color: const Color(0xFFc9a6f5), size: 16),
       ),
     );
   }

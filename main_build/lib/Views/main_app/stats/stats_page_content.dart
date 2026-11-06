@@ -5,6 +5,7 @@ import 'package:main_build/Theme/theme_scope.dart';
 import 'athlete_page.dart';
 import 'trend_detail_page.dart';
 import 'fitness_overview_page.dart';
+import 'package:main_build/data/achievement_service.dart';
 import 'package:main_build/theme/app_theme.dart';
 
 // ─────────────────────────────────────────────
@@ -59,27 +60,7 @@ class _StatsPageContentState extends State<StatsPageContent> {
     );
   }
 
-  void _openAthleteProfile() {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        pageBuilder: (_, a, __) => const AthleteProfilePage(
-          athleteName: 'Ash',
-          athleteSubtitle: 'Rookie Athlete',
-          level: 107,
-          currentXp: 4455,
-          maxXp: 5900,
-        ),
-        transitionsBuilder: (_, a, __, child) => SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-          child: child,
-        ),
-        transitionDuration: const Duration(milliseconds: 380),
-      ),
-    );
-  }
+  void _openAthleteProfile() => openAthleteProfile(context);
 
   Future<void> _showAddWeightEntryDialog() async {
     final profile = UserProvider.instance.userProfile;
@@ -189,9 +170,6 @@ class _StatsPageContentState extends State<StatsPageContent> {
       animation: UserProvider.instance,
       builder: (context, _) {
         final profile = UserProvider.instance.userProfile;
-        final weightText = profile?.weight != null
-            ? '${profile!.weight!.toStringAsFixed(1)} ${profile.weightUnit ?? 'kg'}'
-            : 'Add your current weight';
         final goalText = profile?.goal ?? 'Set your goal in onboarding';
         final nameText = profile?.fullName.isNotEmpty == true
             ? profile!.fullName
@@ -217,53 +195,6 @@ class _StatsPageContentState extends State<StatsPageContent> {
                       icon: Icons.accessibility_new_rounded,
                       accentColor: const Color(0xFF26A69A),
                       onTap: _openFitnessOverview,
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: c.surfaceRaised,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.border),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Profile Snapshot',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Name: $nameText',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Goal: $goalText',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Current Weight: $weightText',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 24),
                     Text(
@@ -333,7 +264,28 @@ class _StatsPageContentState extends State<StatsPageContent> {
     required String nameText,
     required String goalText,
   }) {
+    // Same level/XP/achievement data as the home Achievements card, and the
+    // same destination (the athlete page).
+    return ListenableBuilder(
+      listenable: AchievementService.changes,
+      builder: (context, _) => GestureDetector(
+        onTap: _openAthleteProfile,
+        behavior: HitTestBehavior.opaque,
+        child: _hunterCardBody(context, nameText: nameText, goalText: goalText),
+      ),
+    );
+  }
+
+  Widget _hunterCardBody(
+    BuildContext context, {
+    required String nameText,
+    required String goalText,
+  }) {
     final c = context.colors;
+    final level = AchievementService.currentLevel();
+    final statuses = AchievementService.statuses();
+    final unlocked = statuses.where((s) => s.isUnlocked).length;
+    final newCount = statuses.where((s) => s.isNew).length;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 22),
       padding: const EdgeInsets.all(16),
@@ -379,7 +331,7 @@ class _StatsPageContentState extends State<StatsPageContent> {
                   border: Border.all(color: c.accent.withValues(alpha: 0.4)),
                 ),
                 child: Text(
-                  'USER PROFILE',
+                  'LV ${level.level} · ${level.title.toUpperCase()}',
                   style: TextStyle(
                     color: c.accent,
                     fontSize: 10,
@@ -388,17 +340,36 @@ class _StatsPageContentState extends State<StatsPageContent> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: level.xpIntoLevel / level.xpForLevel,
+                  minHeight: 6,
+                  backgroundColor: c.border,
+                  valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                ),
+              ),
+              const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'LIVE DATA',
+                    '${level.xpIntoLevel} / ${level.xpForLevel} XP',
                     style: TextStyle(color: c.textSecondary, fontSize: 12),
                   ),
                   Text(
-                    'Synced from account',
-                    style: TextStyle(color: c.textMuted, fontSize: 11),
+                    newCount > 0
+                        ? '$unlocked/${statuses.length} achievements · '
+                              '$newCount new'
+                        : '$unlocked/${statuses.length} achievements',
+                    style: TextStyle(
+                      color: newCount > 0 ? c.accent : c.textMuted,
+                      fontSize: 11,
+                      fontWeight: newCount > 0
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                    ),
                   ),
                 ],
               ),

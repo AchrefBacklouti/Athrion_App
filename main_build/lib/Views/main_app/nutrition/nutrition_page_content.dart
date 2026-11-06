@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'add_meal_page.dart';
+import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/Models/food_item_model.dart';
 
@@ -54,133 +55,103 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF05070D), Color(0xFF0B0F1A), Color(0xFF121826)],
-        ),
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(context),
-                  const SizedBox(height: 30),
-                  _buildStatsRow(),
-                  const SizedBox(height: 32),
-                  const Text(
-                    "Workout Meals",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  _buildMealsList(),
-                  const SizedBox(height: 24),
-                ],
-              ),
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 6),
+                _buildHeader(context),
+                const SizedBox(height: 20),
+                const _SectionLabel('Daily Targets'),
+                const SizedBox(height: 10),
+                _buildStatsRow(),
+                const SizedBox(height: 20),
+                const _SectionLabel('Workout Meals'),
+                const SizedBox(height: 10),
+                _buildMealsList(),
+                const SizedBox(height: 8),
+              ],
             ),
           ),
-          _buildWaterBar(context),
-        ],
-      ),
+        ),
+        _buildWaterBar(context),
+      ],
     );
   }
 
   Widget _buildHeader(BuildContext context) {
+    final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          "NUTRITION SECTION",
+          'Nutrition',
           style: TextStyle(
-            color: Colors.orange[400],
-            fontSize: 12,
-            letterSpacing: 4,
-            fontWeight: FontWeight.bold,
+            color: c.textMuted,
+            fontSize: 14,
+            fontWeight: FontWeight.w300,
+            letterSpacing: 0.4,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 2),
         RichText(
-          text: const TextSpan(
+          text: TextSpan(
             style: TextStyle(
-              fontSize: 38,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+              letterSpacing: 0.5,
               height: 1.2,
             ),
             children: [
-              TextSpan(text: "Fuel Your\n"),
+              const TextSpan(text: 'Fuel Your '),
               TextSpan(
-                text: "Workout",
-                style: TextStyle(color: Colors.orange),
+                text: 'Workout',
+                style: TextStyle(color: c.accent),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        const Text(
-          "Discover healthy meals designed to boost your energy, improve recovery, and support your fitness goals.",
-          style: TextStyle(color: Colors.white70, fontSize: 15, height: 1.5),
+        const SizedBox(height: 4),
+        Text(
+          'Healthy meals to boost your energy, improve recovery, and support your goals.',
+          style: TextStyle(
+            color: c.textSecondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w300,
+            height: 1.4,
+          ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
               child: ElevatedButton(
                 onPressed: () {},
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.orange,
-                  foregroundColor: Colors.white,
-                  elevation: 10,
-                  shadowColor: Colors.orange,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 18,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
-                child: const Text(
-                  "Explore Plans",
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+                child: const Text('Explore Plans'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ElevatedButton.icon(
+              child: OutlinedButton.icon(
                 onPressed: _addMeal,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.1),
-                  foregroundColor: Colors.orange,
-                  elevation: 0,
-                  side: BorderSide(
-                    color: Colors.orange.withValues(alpha: 0.5),
-                    width: 1.5,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 18,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: c.accentSoft,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 icon: const Icon(Icons.add, size: 20),
-                label: const Text(
-                  "Add Meal",
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
+                label: const Text('Add Meal'),
               ),
             ),
           ],
@@ -196,25 +167,38 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
           children: [
             Expanded(
               child: _StatCard(
-                title: "Daily Calories",
+                icon: Icons.local_fire_department_outlined,
+                title: 'Daily Calories',
                 value: _todayCalories.toStringAsFixed(0),
               ),
             ),
-            SizedBox(width: 16),
-            Expanded(
-              child: _StatCard(title: "Protein Goal", value: "145g"),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: _StatCard(
+                icon: Icons.egg_outlined,
+                title: 'Protein Goal',
+                value: '145g',
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Row(
-          children: const [
+        const SizedBox(height: 12),
+        const Row(
+          children: [
             Expanded(
-              child: _StatCard(title: "Fat Goal", value: "65g"),
+              child: _StatCard(
+                icon: Icons.opacity,
+                title: 'Fat Goal',
+                value: '65g',
+              ),
             ),
-            SizedBox(width: 16),
+            SizedBox(width: 12),
             Expanded(
-              child: _StatCard(title: "Carbs Goal", value: "250g"),
+              child: _StatCard(
+                icon: Icons.grain,
+                title: 'Carbs Goal',
+                value: '250g',
+              ),
             ),
           ],
         ),
@@ -227,7 +211,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
       children: meals
           .map(
             (meal) => Padding(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.only(bottom: 16),
               child: _MealCard(meal: meal),
             ),
           )
@@ -237,16 +221,16 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
 
   // ── Sticky water intake bar ──────────────────────────────────────────────────
   Widget _buildWaterBar(BuildContext context) {
+    final c = context.colors;
     final progress = (_waterMl / _goalMl).clamp(0.0, 1.0);
     final reached = _waterMl >= _goalMl;
+    final barColor = reached ? Colors.greenAccent : c.accent;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 16, 20),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1117),
-        border: Border(
-          top: BorderSide(color: Colors.blue.withValues(alpha: 0.18), width: 1),
-        ),
+        color: c.surface,
+        border: Border(top: BorderSide(color: c.border)),
       ),
       child: Row(
         children: [
@@ -254,11 +238,10 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.water_drop, color: Colors.blue, size: 20),
+            child: Icon(Icons.water_drop, color: c.accent, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -269,20 +252,20 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      "Water Intake",
+                    Text(
+                      'Water Intake',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: c.textPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       reached
-                          ? "Goal reached! 🎉"
-                          : "${_formatWater(_waterMl)} / ${_formatWater(_goalMl)}",
+                          ? 'Goal reached! 🎉'
+                          : '${_formatWater(_waterMl)} / ${_formatWater(_goalMl)}',
                       style: TextStyle(
-                        color: reached ? Colors.green[400] : Colors.blue,
+                        color: barColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                       ),
@@ -292,17 +275,11 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 400),
-                    curve: Curves.easeOut,
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: 0.07),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        reached ? Colors.green : Colors.blue,
-                      ),
-                    ),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                    backgroundColor: c.border,
+                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
                   ),
                 ),
               ],
@@ -314,25 +291,18 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
-                color: Colors.blue,
+                color: c.accent,
                 borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.blue.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.add, color: Colors.white, size: 16),
+                  Icon(Icons.add, color: Colors.black, size: 16),
                   SizedBox(width: 4),
                   Text(
-                    "Add",
+                    'Add',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Colors.black,
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
@@ -359,6 +329,27 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
   }
 }
 
+// ─── Section label ────────────────────────────────────────────────────────────
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text.toUpperCase(),
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: context.colors.textMuted,
+        letterSpacing: 1.8,
+      ),
+    );
+  }
+}
+
 // ─── Water quick-add sheet ────────────────────────────────────────────────────
 
 class _WaterAddSheet extends StatefulWidget {
@@ -379,6 +370,7 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
       padding: EdgeInsets.only(
         left: 24,
@@ -386,9 +378,10 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
         top: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 28,
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0D1117),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: c.border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -399,24 +392,24 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: c.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
-            "How much did you drink?",
+          Text(
+            'How much did you drink?',
             style: TextStyle(
-              color: Colors.white,
+              color: c.textPrimary,
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            "${widget.remaining.toInt()}ml remaining to reach your goal",
-            style: const TextStyle(color: Colors.white38, fontSize: 12),
+            '${widget.remaining.toInt()}ml remaining to reach your goal',
+            style: TextStyle(color: c.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 20),
 
@@ -438,26 +431,14 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: sel ? Colors.blue : const Color(0xFF1C2130),
+                    color: sel ? c.accentSoft : c.surfaceRaised,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: sel
-                          ? Colors.blue
-                          : Colors.white.withValues(alpha: 0.08),
-                    ),
-                    boxShadow: sel
-                        ? [
-                            BoxShadow(
-                              color: Colors.blue.withValues(alpha: 0.25),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : [],
+                    border: Border.all(color: sel ? c.accent : c.border),
                   ),
                   child: Text(
                     _labels[i],
                     style: TextStyle(
-                      color: sel ? Colors.white : Colors.white60,
+                      color: sel ? c.accent : c.textSecondary,
                       fontWeight: sel ? FontWeight.bold : FontWeight.normal,
                       fontSize: 13,
                     ),
@@ -472,17 +453,17 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
           // Custom slider
           Row(
             children: [
-              const Text(
-                "Custom",
-                style: TextStyle(color: Colors.white70, fontSize: 13),
+              Text(
+                'Custom',
+                style: TextStyle(color: c.textSecondary, fontSize: 13),
               ),
               const Spacer(),
               Text(
                 _custom >= 1000
                     ? "${(_custom / 1000).toStringAsFixed(2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '')}L"
-                    : "${_custom.toInt()}ml",
-                style: const TextStyle(
-                  color: Colors.blue,
+                    : '${_custom.toInt()}ml',
+                style: TextStyle(
+                  color: c.accent,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
@@ -494,10 +475,10 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
             data: SliderThemeData(
               trackHeight: 4,
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
-              activeTrackColor: Colors.blue,
-              inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
-              thumbColor: Colors.blue,
-              overlayColor: Colors.blue.withValues(alpha: 0.12),
+              activeTrackColor: c.accent,
+              inactiveTrackColor: c.border,
+              thumbColor: c.accent,
+              overlayColor: c.accent.withValues(alpha: 0.12),
             ),
             child: Slider(
               value: _custom,
@@ -521,21 +502,9 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
                 Navigator.pop(context);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                elevation: 0,
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
               ),
-              child: Text(
-                "Add ${_custom.toInt()}ml",
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: Text('Add ${_custom.toInt()}ml'),
             ),
           ),
         ],
@@ -547,35 +516,56 @@ class _WaterAddSheetState extends State<_WaterAddSheet> {
 // ─── _StatCard ────────────────────────────────────────────────────────────────
 
 class _StatCard extends StatelessWidget {
+  final IconData icon;
   final String title;
   final String value;
-  const _StatCard({required this.title, required this.value});
+  const _StatCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1A1F2E), Color(0xFF111522)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(
-            title,
-            style: const TextStyle(color: Colors.white54, fontSize: 13),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: c.accent, size: 18),
           ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: c.textMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -647,26 +637,12 @@ class _MealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1A1F2E), Color(0xFF111522)],
-        ),
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(
-          color: Colors.orange.withValues(alpha: 0.15),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.orange.withValues(alpha: 0.12),
-            blurRadius: 24,
-            spreadRadius: 2,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -675,34 +651,43 @@ class _MealCard extends StatelessWidget {
           Stack(
             children: [
               SizedBox(
-                height: 220,
+                height: 180,
                 width: double.infinity,
                 child: Hero(
                   tag: meal.name,
-                  child: Image.network(meal.image, fit: BoxFit.cover),
+                  child: Image.network(
+                    meal.image,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: c.surfaceRaised,
+                      child: Icon(
+                        Icons.restaurant,
+                        color: c.textMuted,
+                        size: 40,
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Positioned(
-                top: 16,
-                left: 16,
+                top: 12,
+                left: 12,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                    horizontal: 12,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: Colors.orange.withValues(alpha: 0.2),
-                    ),
+                    color: c.surface.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: c.border),
                   ),
                   child: Text(
                     meal.level,
                     style: TextStyle(
-                      color: Colors.orange[400],
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                      color: c.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -710,7 +695,7 @@ class _MealCard extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -719,70 +704,55 @@ class _MealCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         meal.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                        horizontal: 10,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(16),
+                        color: c.accentSoft,
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        "${meal.calories} kcal",
+                        '${meal.calories} kcal',
                         style: TextStyle(
-                          color: Colors.orange[400],
-                          fontWeight: FontWeight.bold,
+                          color: c.accent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
-                      child: _MacroBox(label: "PROTEIN", value: meal.protein),
+                      child: _MacroBox(label: 'PROTEIN', value: meal.protein),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: _MacroBox(label: "CARBS", value: meal.carbs),
+                      child: _MacroBox(label: 'CARBS', value: meal.carbs),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: _MacroBox(label: "FATS", value: meal.fats),
+                      child: _MacroBox(label: 'FATS', value: meal.fats),
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () {},
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orange,
-                      foregroundColor: Colors.white,
-                      elevation: 10,
-                      shadowColor: Colors.orange,
-                      padding: const EdgeInsets.symmetric(vertical: 18),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    child: const Text(
-                      "Add To Meal Plan",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: const Text('Add To Meal Plan'),
                   ),
                 ),
               ],
@@ -803,31 +773,32 @@ class _MacroBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D111B),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
+        color: c.surfaceRaised,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white54,
+            style: TextStyle(
+              color: c.textMuted,
               fontSize: 10,
               letterSpacing: 1,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],

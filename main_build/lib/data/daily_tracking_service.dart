@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:main_build/Models/muscle_group.dart';
 
 class DailyTrackingService {
   static const String _calorieBoxName = 'daily_calories';
@@ -170,19 +171,51 @@ class DailyTrackingService {
     required int durationSeconds,
     required Map<String, Map<String, String>> inputs,
     DateTime? date,
+
+    /// The plan's exercise maps, used to store which muscles each one
+    /// works (for muscle balance). Falls back to the exercise name.
+    List<Map<String, dynamic>> planExercises = const [],
+
+    /// `PlanCategory.name` of the plan (e.g. 'cardio'), if it has one.
+    String? planCategory,
+
+    /// When the workout finished. Defaults to the tracking date at the
+    /// current time of day.
+    DateTime? completedAt,
   }) async {
     final workoutDate = date ?? trackingDate;
+    final now = DateTime.now();
+    final finishedAt =
+        completedAt ??
+        DateTime(
+          workoutDate.year,
+          workoutDate.month,
+          workoutDate.day,
+          now.hour,
+          now.minute,
+          now.second,
+        );
     final key = _dateKey(workoutDate);
     final exercises = <Map<String, dynamic>>[];
     final oneRepMaxes = <String, double>{};
     var totalVolume = 0.0;
 
+    final sourceByName = {
+      for (final e in planExercises) (e['name']?.toString() ?? '').trim(): e,
+    };
+
     for (final entry in inputs.entries) {
       if (entry.key == '__meta__') continue;
 
+      final e1rm = _bestOneRepMax(entry.value);
+      final source = sourceByName[entry.key.trim()];
+      final muscles = source != null
+          ? ExerciseMuscleResolver.resolve(source)
+          : ExerciseMuscleResolver.fromName(entry.key);
+
       final match = _matchLift(entry.key);
       if (match != null) {
-        final e = _bestOneRepMax(entry.value);
+        final e = e1rm;
         if (e != null) {
           final mainLift = e / match.$2;
           if (mainLift > (oneRepMaxes[match.$1] ?? 0)) {
@@ -198,6 +231,10 @@ class DailyTrackingService {
         'reps': stats.reps,
         'kg': stats.maxKg,
         'volume': stats.volume,
+        // Best estimated 1RM and muscles worked, for muscle balance.
+        if (e1rm != null) 'e1rm': e1rm,
+        'primary': [for (final m in muscles.primary) m.name],
+        'secondary': [for (final m in muscles.secondary) m.name],
       });
     }
 
@@ -215,6 +252,8 @@ class DailyTrackingService {
       'durationSeconds': durationSeconds,
       'totalVolume': totalVolume,
       'exercises': exercises,
+      'completedAt': finishedAt.toIso8601String(),
+      if (planCategory != null) 'planCategory': planCategory,
     });
 
     final merged = _readMaxes(current);
@@ -230,14 +269,23 @@ class DailyTrackingService {
     workoutsChanged.value++;
   }
 
+  /// Every recorded workout day, oldest first.
+  static List<Map<String, dynamic>> getAllWorkoutDays() =>
+      _workoutDaysFrom(null);
+
   static List<Map<String, dynamic>> getWorkoutDays({required int days}) {
     final today = trackingDate;
-    final cutoff = DateTime(today.year, today.month, today.day - (days - 1));
+    return _workoutDaysFrom(
+      DateTime(today.year, today.month, today.day - (days - 1)),
+    );
+  }
+
+  static List<Map<String, dynamic>> _workoutDaysFrom(DateTime? cutoff) {
     final box = Hive.box<Map>(_workoutBoxName);
     final result = <Map<String, dynamic>>[];
     for (final entry in box.toMap().entries) {
       final date = _tryDateFromKey(entry.key.toString());
-      if (date == null || date.isBefore(cutoff)) continue;
+      if (date == null || (cutoff != null && date.isBefore(cutoff))) continue;
       final value = Map<String, dynamic>.from(entry.value);
       result.add({
         'date': date,

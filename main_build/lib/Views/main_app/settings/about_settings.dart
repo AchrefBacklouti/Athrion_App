@@ -7,7 +7,6 @@ class AboutSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: c.background,
@@ -27,10 +26,8 @@ class AboutSettings extends StatelessWidget {
               child: Column(
                 children: [
                   Image.asset(
-                    isDark
-                        ? 'assets/img/logo_dark.png'
-                        : 'assets/img/logo_light.png',
-                    width: 100,
+                    'assets/img/logo.png',
+                    width: 140,
                   ),
                   const SizedBox(height: 16),
                   Text('Corely', style: Theme.of(context).textTheme.titleLarge),

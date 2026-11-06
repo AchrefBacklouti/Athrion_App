@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:main_build/Models/muscle_group.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/SharedWidgets/toggle_unit.dart';
+import 'package:main_build/data/muscle_balance.dart';
 import 'package:main_build/data/muscle_recovery_service.dart';
 import 'package:xml/xml.dart';
 
@@ -26,10 +27,13 @@ Color recoveryStatusColor(RecoveryStatus status) => switch (status) {
   RecoveryStatus.recovered => kMuscleRecovered,
 };
 
-/// Colour per muscle for the given view. Balance is all green for now.
+/// Colour per muscle for the given view.
 Map<MuscleGroup, Color> _muscleColors({required bool isRecovery}) {
   if (!isRecovery) {
-    return {for (final m in MuscleGroup.values) m: kMuscleRecovered};
+    final balance = currentMuscleBalance();
+    return {
+      for (final m in MuscleGroup.values) m: balanceColor(balance.deviation[m]),
+    };
   }
   final states = MuscleRecoveryService.allStates();
   return {
@@ -685,8 +689,8 @@ class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
             Text(
               isRecovery
                   ? 'See which muscles are ready to train again today.'
-                  : 'Compare muscle group development to optimise your '
-                        'training plan.',
+                  : 'How strong each muscle is compared with your own '
+                        'average, from the last 8 weeks of lifts.',
               style: TextStyle(color: c.textSecondary, fontSize: 14),
             ),
             _legend(context, isRecovery: isRecovery),
@@ -701,7 +705,7 @@ class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
             if (isRecovery)
               const _RecoveryDetails()
             else
-              const _BalanceScoreCard(),
+              const _BalanceDetails(),
           ],
         ),
       ),
@@ -709,60 +713,232 @@ class _FitnessOverviewPageState extends State<FitnessOverviewPage> {
   }
 }
 
-class _BalanceScoreCard extends StatelessWidget {
-  const _BalanceScoreCard();
+// ─────────────────────────────────────────────
+// Balance details: score, per-muscle list, tips
+// ─────────────────────────────────────────────
+class _BalanceDetails extends StatefulWidget {
+  const _BalanceDetails();
+
+  @override
+  State<_BalanceDetails> createState() => _BalanceDetailsState();
+}
+
+class _BalanceDetailsState extends State<_BalanceDetails> {
+  @override
+  void initState() {
+    super.initState();
+    MuscleRecoveryService.changes.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    MuscleRecoveryService.changes.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  static String _deviationLabel(double d) {
+    final pct = (d.abs() * 100).round();
+    if (d.abs() <= kBalancedBand) return 'Balanced';
+    return d < 0 ? '$pct% lagging' : '$pct% ahead';
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Container(
+    final balance = currentMuscleBalance();
+    final score = balance.score;
+    final scoreColor = score == null
+        ? c.textMuted
+        : score >= 70
+        ? kBalanceBalanced
+        : score >= 50
+        ? const Color(0xFFFFD600)
+        : kBalanceAhead;
+    // Furthest from balanced first.
+    final muscles = balance.deviation.entries.toList()
+      ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
+    final tips = balanceTips(balance);
+    final noData = balance.noData;
+
+    Widget card({required Widget child}) => Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
         border: Border.all(color: c.border),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: child,
+    );
+
+    TextStyle heading() => TextStyle(
+      color: c.textPrimary,
+      fontSize: 16,
+      fontWeight: FontWeight.bold,
+    );
+
+    return Column(
+      children: [
+        // Score
+        card(
+          child: Row(
             children: [
-              Text(
-                'Balance Score',
-                style: TextStyle(color: c.textSecondary, fontSize: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Balance Score',
+                      style: TextStyle(color: c.textSecondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      score?.toString() ?? '—',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                '78',
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      balance.scoreLabel,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: scoreColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      balance.hasEnoughData
+                          ? '${balance.deviation.length} muscle groups scored'
+                          : 'Log weighted lifts for $kMinScoredMuscles+ '
+                                'muscle groups',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(color: c.textMuted, fontSize: 12),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'Good balance',
-                style: TextStyle(
-                  color: Color(0xFF68F868),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Keep it up!',
-                style: TextStyle(color: Colors.green, fontSize: 12),
-              ),
-            ],
+        ),
+
+        if (tips.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('What to work on', style: heading()),
+                const SizedBox(height: 8),
+                for (final tip in tips)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1, right: 8),
+                          child: Icon(
+                            Icons.lightbulb_outline_rounded,
+                            size: 16,
+                            color: c.accent,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            tip,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 13,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
-      ),
+
+        if (muscles.isNotEmpty || noData.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Muscle breakdown', style: heading()),
+                const SizedBox(height: 6),
+                for (final e in muscles)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 10,
+                          height: 10,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            color: balanceColor(e.value),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            e.key.label,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          _deviationLabel(e.value),
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (noData.isNotEmpty) ...[
+                  if (muscles.isNotEmpty) Divider(height: 20, color: c.border),
+                  Text(
+                    'No data yet: ${noData.map((m) => m.label).join(', ')}. '
+                    'Log a weighted exercise for these to include them.',
+                    style: TextStyle(color: c.textMuted, fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Text(
+                  '${kUnscoredMuscles.map((m) => m.label).join(' and ')} '
+                  "aren't scored: core work is mostly bodyweight, which says "
+                  'little about strength.',
+                  style: TextStyle(color: c.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -803,55 +979,33 @@ Widget _legend(BuildContext context, {required bool isRecovery}) {
       ),
     );
   }
+  Widget label(String text) => Text(
+    text,
+    style: TextStyle(
+      color: c.textSecondary,
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+  Widget dot(Color color) => Container(
+    width: 8,
+    height: 8,
+    margin: const EdgeInsets.symmetric(horizontal: 5),
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
   return Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Column(
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(right: 5),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF81D4FA),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Text(
-                  'Underdeveloped',
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                Text(
-                  'Overdeveloped',
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(left: 5),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ),
+            dot(kBalanceLagging),
+            label('Lagging'),
+            const Spacer(),
+            label('Balanced'),
+            const Spacer(),
+            label('Ahead'),
+            dot(kBalanceAhead),
           ],
         ),
         const SizedBox(height: 6),
@@ -859,13 +1013,69 @@ Widget _legend(BuildContext context, {required bool isRecovery}) {
           height: 10,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(5),
-            gradient: const LinearGradient(
-              colors: [Color(0xFF81D4FA), Color(0xFF68F868), Colors.red],
-              stops: [0, .5, 1],
+            gradient: LinearGradient(
+              colors: const [
+                kBalanceLagging,
+                kBalanceBalanced,
+                kBalanceBalanced,
+                kBalanceAhead,
+              ],
+              // Solid green across the ±10% band, full colour at ±30%.
+              stops: [
+                _legendPos(-kFullColourAt),
+                _legendPos(-kBalancedBand),
+                _legendPos(kBalancedBand),
+                _legendPos(kFullColourAt),
+              ],
             ),
           ),
+        ),
+        const SizedBox(height: 6),
+        // Labels centred under the points they name on the bar.
+        LayoutBuilder(
+          builder: (context, box) {
+            const w = 48.0;
+            Widget at(double deviation, String text) => Positioned(
+              left: box.maxWidth * _legendPos(deviation) - w / 2,
+              width: w,
+              child: Center(child: label(text)),
+            );
+            final full = (kFullColourAt * 100).round();
+            final band = (kBalancedBand * 100).round();
+            return SizedBox(
+              height: 16,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  at(-kFullColourAt, '−$full%'),
+                  at(0, '±$band%'),
+                  at(kFullColourAt, '+$full%'),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(right: 5),
+              decoration: const BoxDecoration(
+                color: kBalanceNoData,
+                shape: BoxShape.circle,
+              ),
+            ),
+            label('No data yet / not scored'),
+          ],
         ),
       ],
     ),
   );
 }
+
+/// Position (0–1) of a deviation on the legend bar, which spans ±50%.
+double _legendPos(double deviation) =>
+    ((deviation + _legendRange) / (2 * _legendRange)).clamp(0.0, 1.0);
+const double _legendRange = 0.5;
