@@ -73,15 +73,6 @@ flutter:
   assets:
     - .env
     - assets/img/wpbg.jpg
-    - assets/img/plans/cardio_1.webp
-    - assets/img/plans/cardio_2.jpg
-    - assets/img/plans/cardio_3.webp
-    - assets/img/plans/Energy.jpg
-    - assets/img/plans/Phenq.jpg
-    - assets/img/plans/gsb.png
-    - assets/img/plans/candito.png
-    - assets/img/plans/dumbells.jpg
-    - assets/img/plans/wendler.png
 
     
     - assets/img/logo.png

@@ -62,16 +62,21 @@ class _WorkoutPageContentState extends State<WorkoutPageContent> {
       _isLoading = true;
       _loadError = null;
     });
+    // The cloud library is optional: offline, the built-in plans stay.
+    final remote = SupabaseService.getSuggestedPlans().then<List<WorkoutPlan>>(
+      (plans) => plans,
+      onError: (Object e) {
+        debugPrint('WorkoutPage: cloud library unavailable: $e');
+        return <WorkoutPlan>[];
+      },
+    );
     try {
-      final results = await Future.wait([
-        DataService.getCustomWorkoutPlans(),
-        SupabaseService.getSuggestedPlans(), // Updated to fetch from Supabase
-      ]);
+      final custom = await DataService.getCustomWorkoutPlans();
+      final suggested = await remote;
       if (!mounted) return;
-      debugPrint('Supabase suggested plans count: ${results[1].length}');
       setState(() {
-        _customPlans = results[0];
-        if (results[1].isNotEmpty) _suggestedPlans = results[1];
+        _customPlans = custom;
+        if (suggested.isNotEmpty) _suggestedPlans = suggested;
         _isLoading = false;
       });
     } catch (e) {
@@ -1158,9 +1163,7 @@ class _WorkoutCard extends StatelessWidget {
             aspectRatio: 1,
             child: Stack(
               children: [
-                Positioned.fill(
-                  child: PlanCover(plan: plan, photoFirst: true),
-                ),
+                Positioned.fill(child: PlanCover(plan: plan, photoFirst: true)),
                 Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),

@@ -673,7 +673,10 @@ class SupabaseService {
       title: r['title'] as String? ?? '',
       duration: r['duration'] as String? ?? '',
       exercises: r['exercises'] as String? ?? '',
-      imageAsset: _cleanAssetPath(r['image_asset'] as String?),
+      imageAsset: planCoverAsset(
+        r['image_asset'] as String?,
+        title: r['title'] as String?,
+      ),
       imagePath: _cleanAssetPath(r['image_path'] as String?),
       difficulty: (r['difficulty'] as int?) ?? 2,
       category: category,

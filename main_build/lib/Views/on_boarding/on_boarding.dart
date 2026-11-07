@@ -64,22 +64,22 @@ class _CorelyOnboardingFlowState extends State<CorelyOnboardingFlow> {
   final List<_GoalCardData> goalCards = const [
     _GoalCardData(
       label: 'Build more muscle',
-      imagePath: 'assets/img/plans/dumbells.jpg',
+      imagePath: 'assets/img/plans/hypertrophy_curl.png',
       description: 'Push for size and strength',
     ),
     _GoalCardData(
       label: 'Lose fat',
-      imagePath: 'assets/img/plans/cardio_1.webp',
+      imagePath: 'assets/img/plans/treadmill.png',
       description: 'Burn calories and stay lean',
     ),
     _GoalCardData(
       label: 'Recomposition',
-      imagePath: 'assets/img/plans/Energy.jpg',
+      imagePath: 'assets/img/plans/calisthenics_pullup.png',
       description: 'Build muscle while reducing fat',
     ),
     _GoalCardData(
       label: 'Build strength',
-      imagePath: 'assets/img/plans/wendler.png',
+      imagePath: 'assets/img/plans/stronglifts_5x5.png',
       description: 'Train to lift heavier',
     ),
   ];

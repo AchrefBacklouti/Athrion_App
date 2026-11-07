@@ -544,7 +544,8 @@ titles < 5 Rookie · < 10 Committed · < 20 Seasoned · < 35 Elite · Legendary 
 - **Share codes:** `base64url(utf8(json(plan)))` with the padding stripped, so they're easy to paste. Decoding restores the padding before parsing.
 - **Weekly schedule** (`weekly_schedule.dart`): maps each plan's chosen weekdays to its days and merges them with the workout history. That's how the home week strip shows "trained" dots and today's session.
 - **Autosave:** inputs are persisted per plan and day, so leaving mid-workout keeps your progress without recording a workout.
-- **Covers** (`PlanCover`): the user's photo, the bundled image, or a drawn gradient cover when a plan has no picture or its image fails to load.
+- **Covers** (`PlanCover`): the user's photo, the bundled image, or a drawn gradient cover when a plan has no picture or its image fails to load. The built-in covers in `assets/img/plans/` are the app's own neon artwork (one per programme, plus spares for calisthenics). Plans saved before the artwork changed still name the old files; `planCoverAsset` maps those paths to the new covers, preferring the built-in plan with the same title.
+- **Offline:** the Workout tab loads the Supabase library separately from the saved plans. If the cloud is unreachable, the built-in library and the user's plans still show.
 
 ### 10.6 Exercise library
 
@@ -577,7 +578,7 @@ flutter analyze
 flutter test
 ```
 
-There are **125 tests** across 18 files, and all of them pass.
+There are **130 tests** across 19 files, and all of them pass.
 
 | Area | Files |
 |---|---|
@@ -594,6 +595,7 @@ There are **125 tests** across 18 files, and all of them pass.
 | AI chat: library without AI, reply formatting | `ai_chat_page_test.dart` |
 | Food search ranking | `food_search_ranking_test.dart` |
 | Nutrition targets, logging a suggested meal | `nutrition_test.dart` |
+| Plan covers, old image paths, offline Workout tab | `plan_covers_test.dart` |
 
 **Techniques**
 

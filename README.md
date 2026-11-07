@@ -276,7 +276,7 @@ The full architecture, every algorithm with its formulas, the database schema an
 | Exercise data | wger REST API |
 | Device features | `pedometer`, `permission_handler`, `mobile_scanner`, `speech_to_text`, `image_picker` |
 | Rendering | `flutter_svg` + `xml` (live-coloured anatomy SVGs), custom `CustomPainter` charts |
-| Tests | `flutter_test`: 125 unit and widget tests |
+| Tests | `flutter_test`: 130 unit and widget tests |
 
 ---
 

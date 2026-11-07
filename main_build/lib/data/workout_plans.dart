@@ -6,6 +6,34 @@ String? _cleanAssetPath(String? value) {
   return cleaned.isEmpty ? null : cleaned;
 }
 
+/// Plan images that were removed, mapped to the cover that replaced them.
+/// Plans saved on a device or in Supabase before the change still name
+/// the old files.
+const Map<String, String> _legacyCovers = {
+  'assets/img/plans/gsb.png': 'assets/img/plans/push_pull_legs.png',
+  'assets/img/plans/candito.png': 'assets/img/plans/stronglifts_5x5.png',
+  'assets/img/plans/dumbells.jpg': 'assets/img/plans/hypertrophy_curl.png',
+  'assets/img/plans/wendler.png': 'assets/img/plans/upper_lower.png',
+  'assets/img/plans/upperlower.png': 'assets/img/plans/upper_lower.png',
+  'assets/img/plans/Phenq.jpg': 'assets/img/plans/phat.png',
+  'assets/img/plans/Energy.jpg': 'assets/img/plans/treadmill.png',
+  'assets/img/plans/cardio_1.webp': 'assets/img/plans/couch_to_5k.png',
+  'assets/img/plans/cardio_2.jpg': 'assets/img/plans/hiit.png',
+  'assets/img/plans/cardio_3.webp': 'assets/img/plans/zone_2.png',
+};
+
+/// The cover to show for a plan: [asset] as stored, unless it names a
+/// removed image. Then a built-in plan with the same [title] gets its own
+/// new cover, and anything else the matching replacement.
+String? planCoverAsset(String? asset, {String? title}) {
+  final cleaned = _cleanAssetPath(asset);
+  if (cleaned == null || !_legacyCovers.containsKey(cleaned)) return cleaned;
+  for (final plan in kSuggestedPlans) {
+    if (plan.title == title && plan.imageAsset != null) return plan.imageAsset;
+  }
+  return _legacyCovers[cleaned];
+}
+
 class WorkoutDay {
   final String label; // e.g. "Day 1 – Push"
   final List<String>
@@ -103,7 +131,10 @@ class WorkoutPlan {
       title: json['title'] as String? ?? '',
       duration: json['duration'] as String? ?? '',
       exercises: json['exercises'] as String? ?? '',
-      imageAsset: _cleanAssetPath(json['imageAsset'] as String?),
+      imageAsset: planCoverAsset(
+        json['imageAsset'] as String?,
+        title: json['title'] as String?,
+      ),
       imagePath: _cleanAssetPath(json['imagePath'] as String?),
       difficulty: (json['difficulty'] as num?)?.toInt() ?? 2,
       category: category,
@@ -156,7 +187,10 @@ class WorkoutPlan {
       title: title ?? this.title,
       duration: duration ?? this.duration,
       exercises: exercises ?? this.exercises,
-      imageAsset: _cleanAssetPath(imageAsset ?? this.imageAsset),
+      imageAsset: planCoverAsset(
+        imageAsset ?? this.imageAsset,
+        title: title ?? this.title,
+      ),
       imagePath: _cleanAssetPath(imagePath ?? this.imagePath),
       difficulty: difficulty ?? this.difficulty,
       category: category ?? this.category,
@@ -180,7 +214,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Push / Pull / Legs',
     duration: '75 min',
     exercises: '18 exercises',
-    imageAsset: 'assets/img/plans/gsb.png',
+    imageAsset: 'assets/img/plans/push_pull_legs.png',
     difficulty: 3,
     category: PlanCategory.strength,
     description:
@@ -262,7 +296,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: '5×5 Stronglifts',
     duration: '60 min',
     exercises: '5 exercises',
-    imageAsset: 'assets/img/plans/candito.png',
+    imageAsset: 'assets/img/plans/stronglifts_5x5.png',
     difficulty: 2,
     category: PlanCategory.strength,
     description:
@@ -285,7 +319,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Starting Strength',
     duration: '50 min',
     exercises: '4 exercises',
-    imageAsset: 'assets/img/plans/dumbells.jpg',
+    imageAsset: 'assets/img/plans/starting_strength.png',
     difficulty: 1,
     category: PlanCategory.strength,
     description:
@@ -314,7 +348,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Upper / Lower Split',
     duration: '70 min',
     exercises: '14 exercises',
-    imageAsset: 'assets/img/plans/wendler.png',
+    imageAsset: 'assets/img/plans/upper_lower.png',
     difficulty: 2,
     category: PlanCategory.hypertrophy,
     description:
@@ -373,7 +407,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'PHAT Programme',
     duration: '80 min',
     exercises: '20 exercises',
-    imageAsset: 'assets/img/plans/Phenq.jpg',
+    imageAsset: 'assets/img/plans/phat.png',
     difficulty: 4,
     category: PlanCategory.hypertrophy,
     description:
@@ -446,7 +480,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Arnold Split',
     duration: '75 min',
     exercises: '16 exercises',
-    imageAsset: 'assets/img/plans/dumbells.jpg',
+    imageAsset: 'assets/img/plans/arnold_split.png',
     difficulty: 3,
     category: PlanCategory.hypertrophy,
     description:
@@ -496,7 +530,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Couch to 5K',
     duration: '30 min',
     exercises: 'Run / Walk intervals',
-    imageAsset: 'assets/img/plans/cardio_1.webp',
+    imageAsset: 'assets/img/plans/couch_to_5k.png',
     difficulty: 1,
     category: PlanCategory.cardio,
     description:
@@ -543,7 +577,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'HIIT Fat Burner',
     duration: '25 min',
     exercises: '8 exercises',
-    imageAsset: 'assets/img/plans/cardio_2.jpg',
+    imageAsset: 'assets/img/plans/hiit.png',
     difficulty: 3,
     category: PlanCategory.cardio,
     description:
@@ -586,7 +620,7 @@ const List<WorkoutPlan> kSuggestedPlans = [
     title: 'Zone 2 Aerobic Base',
     duration: '45 min',
     exercises: 'Steady-state cardio',
-    imageAsset: 'assets/img/plans/cardio_3.webp',
+    imageAsset: 'assets/img/plans/zone_2.png',
     difficulty: 1,
     category: PlanCategory.cardio,
     description:
