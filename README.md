@@ -103,7 +103,7 @@ Don't want to pick a plan yourself? Tap the robot bubble and ask.
 
 1. **Ask** in plain words, for example *"generate a workout for me for bigger shoulders"*. The coach offers two routes: a plan **From Library**, or a fully custom one it will **Generate**.
 2. **From Library** picks the curated programme that best fits your profile and shows it as a card with four actions: **Preview**, **Add Plan**, **Modify** and **Another** (next suggestion).
-3. **Preview** opens every session with its exercises, sets and reps. **Add Plan** asks *"When will you train?"*, maps each session to the days you pick and saves the plan to your Workout tab.
+3. **Preview** shows the plan with its description and difficulty; tap a session to see its exercises, sets and reps. **Add Plan** asks *"When will you train?"*, maps each session to the days you pick and saves the plan to your Workout tab.
 
 <div align="center">
 <img src="docs/images/AI_chat_modify_plan_request.png" width="240" alt="Asking the coach to modify a recommended plan">
