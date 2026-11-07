@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="images/logo.png" alt="Athrion" width="160">
+<img src="images/athrion-logo.png" alt="Athrion" width="420">
 
 # Athrion: technical deep dive
 
@@ -473,7 +473,7 @@ flowchart TD
     M["User message"] --> I{"asks for a plan?<br/>generate · create · build · recommend…"}
     I -->|no| G["Gemini: system prompt + profile + history"]
     I -->|yes| Q["Offer: custom plan or<br/>one from the library"]
-    Q -->|library| R["rank library plans<br/>goal ↔ category +3, minus abs(difficulty − experience)"]
+    Q -->|library| R["rank library plans (Supabase, else built-in)<br/>goal ↔ category +3, minus abs(difficulty − experience)"]
     R --> C["Plan card: next / save / start"]
     Q -->|custom| G
     G --> T{"reply starts with<br/>[WORKOUT_PLAN]?"}
@@ -487,8 +487,11 @@ flowchart TD
 - **Profile injection:** sex, age, weight, height, goal and training days are appended to the system prompt.
 - **Protocol:**
   - Full plans must start with the `[WORKOUT_PLAN]` tag and list each exercise as `[EX: Name | sets | reps]`.
-  - A regex turns those lines into a `WorkoutPlan`, and the bubble becomes a **plan card**.
+  - A regex turns those lines into a `WorkoutPlan` when the user taps *Save as plan*. Reps can be a range (`8-12`) or a time (`15 mins`) for cardio.
   - The user can also ask the AI to modify a plan that's shown; the current plan is then sent along as extra context.
+- **Rendering:** `BotMessageText` shows replies without the raw protocol: `[EX: …]` tags become "• **Name**  3 × 8-12" lines, and markdown headings, bullets, `**bold**` and `*italic*` are drawn as styled text.
+- **Library without AI:** *From Library* needs no Gemini call. It ranks the Supabase `workout_plans`, or the built-in `kSuggestedPlans` when that table is empty or unreachable (the same fallback as the Workout tab).
+- **Errors:** a rejected API key (HTTP 400/401/403) gets its own message, since waiting won't fix it; other failures say the AI is busy.
 - **Experience level** for ranking is derived from training days: ≤ 3 → 1, 4 → 2, 5 → 3, 6+ → 4.
 - **Sessions:** several chats are kept in Hive and listed in *Chat history*, so a conversation can be resumed later.
 
@@ -524,7 +527,11 @@ titles < 5 Rookie · < 10 Committed · < 20 Seasoned · < 35 Elite · Legendary 
 ### 10.4 Nutrition
 
 - **Search:** Open Food Facts text search with *best match / more results* sections, a verified-only filter, plus **barcode** (`mobile_scanner`) and **voice** (`speech_to_text`) input.
+  - Open Food Facts matches loosely and orders by popularity, so `rankByName` (`data/food_search_ranking.dart`) re-ranks each page by name: +3 per query word found as a whole word (plurals included), +1 when a word only starts with it, +0.5 when the name starts with the query; ties keep the server order. "chicken" therefore ranks chicken products above chickpeas.
+  - Requests ask only for the fields the list needs (`fields=`), 25 per page; *Show more results* appends the next page. A failed request shows a retry message rather than "No results".
 - **Meals** are grouped by slot, with calories and macros per item; daily calories are stored per tracking day.
+- **Daily targets** (`data/nutrition_targets.dart`) follow the profile: protein 2.0 g/kg (2.2 when losing fat or recomposing), fat 0.9 g/kg (0.8 when losing fat), and carbs 3 / 4 / 5 g/kg for ≤ 3, 4–5 and 6+ training days (+0.5 when building muscle, −1 when losing fat), rounded to 5 g. Fixed defaults are shown until the profile has a bodyweight.
+- **Workout meals:** *Add To Meal Plan* logs that meal's calories for today; *Explore Plans* scrolls to the meal cards.
 - **Water tracker:** quick-add sizes from 150 ml to 1 L, or a custom amount, towards a 3 L goal.
 
 ### 10.5 Plans & scheduling
@@ -537,6 +544,7 @@ titles < 5 Rookie · < 10 Committed · < 20 Seasoned · < 35 Elite · Legendary 
 - **Share codes:** `base64url(utf8(json(plan)))` with the padding stripped, so they're easy to paste. Decoding restores the padding before parsing.
 - **Weekly schedule** (`weekly_schedule.dart`): maps each plan's chosen weekdays to its days and merges them with the workout history. That's how the home week strip shows "trained" dots and today's session.
 - **Autosave:** inputs are persisted per plan and day, so leaving mid-workout keeps your progress without recording a workout.
+- **Covers** (`PlanCover`): the user's photo, the bundled image, or a drawn gradient cover when a plan has no picture or its image fails to load.
 
 ### 10.6 Exercise library
 
@@ -569,7 +577,7 @@ flutter analyze
 flutter test
 ```
 
-There are **114 tests** across 16 files, and 113 pass. The one failure is `widget_test.dart`, Flutter's default *counter* template, which doesn't apply to this app and is due for removal.
+There are **125 tests** across 18 files, and all of them pass.
 
 | Area | Files |
 |---|---|
@@ -583,6 +591,9 @@ There are **114 tests** across 16 files, and 113 pass. The one failure is `widge
 | Workout flow: autosave, finish, unticked-sets prompt | `workout_autosave_test.dart` |
 | Stats page and Fitness Overview widgets | `fitness_overview_test.dart` |
 | Steps, schedule, tip of the day | `step_counter_test.dart`, `weekly_schedule_test.dart`, `tip_of_the_day_service_test.dart` |
+| AI chat: library without AI, reply formatting | `ai_chat_page_test.dart` |
+| Food search ranking | `food_search_ranking_test.dart` |
+| Nutrition targets, logging a suggested meal | `nutrition_test.dart` |
 
 **Techniques**
 
@@ -622,7 +633,7 @@ There are **114 tests** across 16 files, and 113 pass. The one failure is `widge
 - Strength standards, set-stimulus weights and volume bands are evidence-informed starting values that still need validation against coach-labelled programmes.
 - Using **strength progression** as a second calibration signal alongside tape measurements.
 - Illustrations for each measurement site; imperial measurement input.
-- Replace the Flutter template `widget_test.dart` with a real app smoke test.
+- A full-app smoke test that boots `CorelyApp` with Supabase stubbed out.
 
 <div align="center">
 <br>

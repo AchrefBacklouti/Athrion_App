@@ -1,12 +1,8 @@
 <div align="center">
 
-<img src="docs/images/logo.png" alt="Athrion logo" width="300">
+<img src="docs/images/athrion-logo.png" alt="Athrion: Train · Fuel · Track · Achieve · Level up. Your AI coach. Your progress. Unlimited." width="720">
 
 # Athrion — AI Coach
-
-**Train · Fuel · Track · Achieve · Level up**
-
-*Your AI coach. Your progress. Unlimited.*
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.41-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.9-0175C2?logo=dart&logoColor=white)](https://dart.dev)
@@ -27,16 +23,9 @@ Most fitness apps stop at "you lifted 80 kg today". Athrion goes further:
 - **It keeps you coming back.** Streaks, XP, levels, achievements and a full-screen level-up celebration.
 - **It's offline-first.** Your training data lives on your device and the app works without a connection. The cloud handles accounts, your profile and the shared catalogs.
 
-<div align="center">
-<img src="docs/images/home-week.png" width="240" alt="Home: tip of the day and this week's plan">
-<img src="docs/images/balance-view.png" width="190" alt="Muscle balance map">
-<img src="docs/images/strength-overall-1y.png" width="215" alt="One year of strength progress">
-<img src="docs/images/recovery-map.png" width="230" alt="Muscle recovery map">
-</div>
+> **The codebase is named `Corely`.** Athrion is the product name; the Flutter project, its classes (`CorelyApp`, `CorelyColors`), the chat persona (*Corely AI*) and the repository still use the original name.
 
-> **The codebase is named `Corely`.** Athrion is the product name; the Flutter project, its classes (`CorelyApp`, `CorelyColors`) and the repository still use the original name.
-
-**Contents:** [Meet the coach](#-meet-the-coach) · [Features](#-features) · [How it works](#-how-it-works) · [Tech stack](#-tech-stack) · [Getting started](#-getting-started) · [Project structure](#-project-structure) · [Technical deep dive →](docs/TECHNICAL.md)
+**Contents:** [Meet the coach](#-meet-the-coach) · [A tour of the app](#-a-tour-of-the-app): [Home](#-1-home-your-day-at-a-glance) · [Workout](#%EF%B8%8F-2-workout-plans-and-live-training) · [Analytics](#-3-analytics-see-what-your-training-is-doing) · [Nutrition](#-4-nutrition-fuel-your-training) · [Achieve & level up](#-achieve--level-up) · [How it works](#-how-it-works) · [Tech stack](#-tech-stack) · [Getting started](#-getting-started) · [Project structure](#%EF%B8%8F-project-structure) · [Technical deep dive →](docs/TECHNICAL.md)
 
 ---
 
@@ -44,13 +33,13 @@ Most fitness apps stop at "you lifted 80 kg today". Athrion goes further:
 
 <img src="docs/images/mascot.png" align="right" width="300" alt="The Athrion AI coach mascot">
 
-The Athrion coach is a friendly robot. It greets you in the AI chat, cheers you on in the food search and sits behind every AI feature in the app.
+The Athrion coach is a friendly robot. It floats as a bubble over every main page (drag it wherever it's out of your way), greets you in the AI chat, cheers you on in the food search and sits behind every AI feature in the app.
 
 It's powered by **Google Gemini** and does four jobs:
 
 1. **Chats** about training, technique, nutrition and recovery, and politely refuses anything off-topic.
-2. **Writes complete workout plans** tailored to your goal, age, bodyweight and training days. Each plan appears as a card you can save and start straight away.
-3. **Recommends** a plan from the curated library, ranked against your goal and experience.
+2. **Writes complete workout plans** tailored to your goal, age, bodyweight and training days. You can save a plan and start it straight away.
+3. **Recommends** a plan from the curated library, ranked against your goal and experience, and rewrites it on request.
 4. **Adjusts your recovery** after a daily check-in about sleep, alcohol, stress and soreness, and writes a fresh **tip of the day** from your own data.
 
 The AI is always *advisory and bounded*. Recovery, balance and volume are computed by deterministic models; the AI can nudge recovery by at most ±20 points and never overrides the maths.
@@ -59,86 +48,163 @@ The AI is always *advisory and bounded*. Recovery, balance and volume are comput
 
 ---
 
-## ✨ Features
+## ✨ A tour of the app
 
-### 🏋️ Train
+Athrion has four main pages, one per tab in the bottom bar: **Home**, **Workout**, **Analytics** and **Nutrition**. Here's what each one shows, how you'd use it, and what you get out of it.
+
+### 🏠 1. Home: your day at a glance
+
+<div align="center">
+<img src="docs/images/main_page_upper_half.png" width="240" alt="Home page: greeting, streak, focus, daily steps and achievements">
+<img src="docs/images/main_page_bottom_half.png" width="240" alt="Home page, scrolled: level, tip of the day and this week's plan">
+</div>
+
+Open the app and Home answers *"what do I do today, and how am I doing?"* in a few seconds:
+
+- **Greeting, streak and focus.** Your **current streak** counts the days in a row you've opened the app, and **Focus** repeats the goals you picked at sign-up (here *Build strength, Build more muscle*), so every session has a purpose.
+- **Daily steps.** A ring fills up from your phone's pedometer through the day. On devices without a step sensor it simply says so.
+- **Achievements.** Your **level** and title, the XP bar to the next level, your latest badges and the **next achievement** within reach, with its progress (*Strength Legend · 87%: deadlift twice your bodyweight*). Tap it to see them all.
+- **Tip of the day.** One short, practical tip the AI coach writes from your own recent training, recovery and calories.
+- **This week.** Your active plan's week at a glance: ticks on the days you trained, dots on the days still planned, today highlighted. Underneath is **today's session** with every exercise and its sets × reps (*Day 6 – Legs B: Front Squat 4×5, Hack Squat 3×10…*), so you walk into the gym knowing exactly what to do.
+
+### 🏋️ 2. Workout: plans and live training
+
+<div align="center">
+<img src="docs/images/Workout_page_suggested_view.png" width="240" alt="Workout page: suggested programmes by category">
+<img src="docs/images/Workout_page_custom_workouts_view.png" width="240" alt="Workout page: your custom plans">
+<img src="docs/images/Workout_page_play_edit_share_delete_choice_view.png" width="240" alt="Plan actions: play, edit, share, delete">
+</div>
+
+The Workout page is where you choose *what* to train and then *do* it.
+
+1. **Find a plan.** The **Suggested** tab lists curated programmes by category (Cardio, Strength, Hypertrophy…) with duration and difficulty. Tap **Add**, pick the weekdays you'll train, and the plan shows up on Home's week strip.
+2. **Make it yours.** The **Custom** tab holds your own plans. **Add another plan** opens the plan builder.
+3. **Train.** Tap a plan to **Play** it, **Edit** it, **Share** it as a code, or **Delete** it.
 
 | | |
 |---|---|
-| **Programme library** | Nine built-in programmes (Push/Pull/Legs, 5×5 Stronglifts, Starting Strength, Upper/Lower, PHAT, Arnold Split, Couch to 5K, HIIT, Zone 2) plus a cloud library served from Supabase, grouped by category with difficulty ratings. Your own plans live in a separate **Custom** tab. |
+| **Programme library** | Nine built-in programmes (Push/Pull/Legs, 5×5 Stronglifts, Starting Strength, Upper/Lower, PHAT, Arnold Split, Couch to 5K, HIIT, Zone 2) plus a cloud library served from Supabase, grouped by category with difficulty ratings. Switch between a grid and a list, and search within a category. |
 | **Plan builder & editor** | Create plans from scratch or edit any plan: days, exercises, sets, reps and training weekdays. A day picker suggests well-spread training days. |
-| **Share codes** | Every plan can be exported as a compact share code (base64url JSON) and imported on another device. |
-| **Live training mode** | Step through each exercise logging reps, weight and **RPE** per set, tick sets as done, add sets, and see a summary with what you improved. Progress autosaves, so you can leave mid-session and resume later. |
+| **Share codes** | Every plan can be exported as a compact share code and imported on another device, so you can pass your programme to a training partner. |
+| **Live training mode** | Step through each exercise logging reps, weight and **RPE** per set, tick sets as done, add sets, and see a summary with what you improved. Progress autosaves, so you can leave mid-session and resume later. Every finished workout feeds the graphs, the body models and your XP. |
 | **RPE guide** | A built-in explainer (tap the ⓘ next to RPE) keeps effort ratings consistent, because bad RPE input is the biggest source of noise. |
 | **Exercise library** | Hundreds of exercises from the open [wger](https://wger.de) database with primary and secondary muscles, equipment and images. Filter by body part and equipment; the library is cached on-device for a week. |
 | **Supplements guide** | Info cards for whey, casein, creatine, BCAAs, pre-workout, omega-3, multivitamins and caffeine. |
 
-<div align="center">
-<img src="docs/images/rpe-sheet.png" width="230" alt="RPE guide">
-</div>
+#### Let the coach build it for you
 
-### 📈 Track your progress
-
-- **Home dashboard:** greeting, current streak, today's focus, a **daily steps ring** (device pedometer), the AI **tip of the day** and a **this-week strip** that marks what you trained and what's planned.
-- **Strength graph:** estimated 1-rep max for bench, squat and deadlift, or your **estimated total** of all three, over 1 month, 3 months, 6 months or a year. Points are spaced by date, and you can scrub to inspect any day.
-- **Bodyweight graph:** raw weigh-ins as dots under a **smoothed trend line**, so water swings don't hide the real direction. A **Log weight** button records today, yesterday or any earlier day.
-- **Recent progress:** how much each main lift's 1RM moved in the last 30 days.
+Don't want to pick a plan yourself? Tap the robot bubble and ask.
 
 <div align="center">
-<img src="docs/images/strength-bench-3m.png" width="215" alt="Bench press estimated 1RM, 3 months">
-<img src="docs/images/strength-deadlift.png" width="205" alt="Deadlift estimated 1RM, 6 months">
-<img src="docs/images/bodyweight-1y.png" width="215" alt="Bodyweight with trend line, 1 year">
-<img src="docs/images/log-weight-sheet.png" width="215" alt="Log weight for today or an earlier day">
+<img src="docs/images/AI_chat_prompt_generate_workout.png" width="240" alt="Asking the AI coach for a workout: from the library or generated">
+<img src="docs/images/AI_Chat_add_plan_view.png" width="240" alt="A recommended plan card and the training-day picker">
+<img src="docs/images/Ai_chat_preview_workout.png" width="240" alt="Previewing a recommended plan's days and exercises">
 </div>
 
-### 🫀 Fitness Overview: your body at a glance
-
-An anatomical front/back silhouette in which every muscle is coloured by one of three models.
-
-**1. Recovery.** Each muscle tracks its last session's volume and intensity. It goes from red (fatigued) through yellow (recovering) to green (recovered) as the hours pass. A **daily check-in** lets the AI fine-tune the estimate.
+1. **Ask** in plain words, for example *"generate a workout for me for bigger shoulders"*. The coach offers two routes: a plan **From Library**, or a fully custom one it will **Generate**.
+2. **From Library** picks the curated programme that best fits your profile and shows it as a card with four actions: **Preview**, **Add Plan**, **Modify** and **Another** (next suggestion).
+3. **Preview** opens every session with its exercises, sets and reps. **Add Plan** asks *"When will you train?"*, maps each session to the days you pick and saves the plan to your Workout tab.
 
 <div align="center">
-<img src="docs/images/recovery-map.png" width="230" alt="Recovery map">
-<img src="docs/images/recovery-details.png" width="260" alt="Per-muscle recovery percentages">
+<img src="docs/images/AI_chat_modify_plan_request.png" width="240" alt="Asking the coach to modify a recommended plan">
+<img src="docs/images/AI_chat_modify_plan_answer.png" width="240" alt="The coach's modified plan with a Save as plan button">
 </div>
 
-**2. Strength balance.** Each muscle's strength is compared with *your own* average rather than with other people. Blue means lagging, green means balanced, red means ahead. You get a **balance score** and concrete tips such as *"Your chest is 30% ahead of your back. Add more rows."*
+4. **Modify** lets you change anything in plain language (*"make it 4 days"*, *"add some cardio"*, *"swap chest for back"*). The coach rewrites the programme around your request and explains why.
+5. **Save as plan** under the answer turns it into a real plan, with every exercise, set and rep parsed out of the reply, ready to play.
+
+### 📈 3. Analytics: see what your training is doing
 
 <div align="center">
-<img src="docs/images/balance-top.png" width="215" alt="Strength balance silhouette">
-<img src="docs/images/balance-breakdown.png" width="215" alt="Balance score, tips and muscle breakdown">
-<img src="docs/images/balance-score.png" width="215" alt="Balance score card from a real session">
+<img src="docs/images/Analytics_page_main_view.png" width="240" alt="Analytics page: profile, Fitness Overview, trends and recent progress">
 </div>
 
-**3. Training volume.** Effective sets per muscle per week, where harder sets count more. Each muscle is rated *low*, *adequate* or *high*, with push/pull and quad/hamstring ratio checks and a **confidence indicator** showing how much data the verdict rests on.
+Analytics turns your logged sets into answers. At the top is your **athlete card** (level, XP and achievements). Below it:
+
+- **Fitness Overview** opens the body map (more on that below).
+- **Trends** summarises your **strength** (change over the last month) and **bodyweight** (current weight and the 4-week change). Tap either for the full graph.
+- **Recent progress** shows how far each main lift's estimated 1-rep max moved in the last 30 days, marked *Up*, *Steady* or *Down*, so a stalled lift stands out at once.
+
+#### Strength and bodyweight graphs
 
 <div align="center">
-<img src="docs/images/volume-view.png" width="215" alt="Training volume silhouette">
-<img src="docs/images/volume-sets.png" width="215" alt="Weekly effective sets with confidence">
+<img src="docs/images/graph_strength_overall_3M.png" width="240" alt="Strength: estimated total of bench, squat and deadlift over 3 months">
+<img src="docs/images/graph_strength_bench_3M.png" width="240" alt="Bench press estimated 1RM over 3 months">
+<img src="docs/images/graph_strength_squat_6M.png" width="240" alt="Squat estimated 1RM over 6 months">
+</div>
+<div align="center">
+<img src="docs/images/graph_strength_deadlift_1Y.png" width="240" alt="Deadlift estimated 1RM over a year">
+<img src="docs/images/bodyweight__graphView.png" width="240" alt="Bodyweight: daily weigh-ins and the trend line">
+<img src="docs/images/Bodyweight_graph_logWeightView.png" width="240" alt="Log your weight for today, yesterday or an earlier day">
 </div>
 
-**Body measurements.** Log tape measurements (2–3 readings per site, averaged) with a standardised protocol. Athrion uses them three ways:
+- **Strength graph:** estimated 1-rep max for **bench**, **squat** and **deadlift**, or **Overall**, your estimated total of all three, over 1 month, 3 months, 6 months or a year. You see the current value, the change over the period, and the high, low and average. Points are spaced by date, and you can scrub to inspect any day. Because the 1RM is estimated from every set's weight, reps and RPE, you see progress without ever testing a true max.
+- **Bodyweight graph:** raw weigh-ins as dots under a **smoothed trend line**, so day-to-day water swings don't hide the real direction of a bulk or a cut.
+- **Log weight:** record today, yesterday or any earlier day you forgot.
 
-- It flags **left/right asymmetries** that persist across sessions.
-- It shows **trends and proportions** (shoulders:waist, waist:height and more), with a warning when the waist grows as fast as the limbs.
-- After 8+ weeks it **calibrates the volume model** to how your muscles actually respond.
+#### 🫀 Fitness Overview: your body at a glance
+
+An anatomical silhouette (front, back or both) in which every muscle is coloured by one of three models. It shows at a glance what to train, what to rest, and what's falling behind.
+
+**1. Recovery.** Each muscle tracks its last session's volume and intensity. It goes from red (fatigued) through yellow (recovering) to green (recovered) as the hours pass, and **Recovery details** lists every muscle's percentage. Use it to decide whether today is a good day for legs.
 
 <div align="center">
-<img src="docs/images/measurement-input.png" width="215" alt="Measurement input with protocol">
-<img src="docs/images/measurements-card.png" width="215" alt="Asymmetry, changes and proportions">
+<img src="docs/images/analytics_page_fitness_overview_recovery_1.png" width="240" alt="Recovery map on the front silhouette">
+<img src="docs/images/analytics_page_fitness_overview_recovery_2.png" width="240" alt="Recovery details: per-muscle recovery percentages">
 </div>
 
-### 🥗 Fuel
-
-- **Food search** across the open [Open Food Facts](https://world.openfoodfacts.org) database, localised to your language and country.
-- **Barcode scanner** (camera) and **voice search** (speech-to-text).
-- Meals by slot (breakfast, lunch, dinner, snacks, smoothies), calories and macros per meal, and a daily calorie log.
-- **Water tracker** with quick-add sizes towards a 3 L daily goal.
+**Daily check-in.** Bodies aren't clocks, so tap **Daily check-in** and answer a few quick questions: hours of sleep, alcohol in the last 24 h, stress, how sore each muscle is, plus an optional note (*"long shift on my feet"*). **Get recovery verdict** lets the AI fine-tune each muscle's estimate within strict bounds.
 
 <div align="center">
-<img src="docs/images/food-search.png" width="230" alt="Food search with the coach mascot">
-<img src="docs/images/food-results.png" width="240" alt="Food search results">
+<img src="docs/images/FitnessOverview_Recover_RecoveryCheckin_1.png" width="240" alt="Recovery check-in: sleep, alcohol, stress and soreness">
+<img src="docs/images/FitnessOverview_Recover_RecoveryCheckin_2.png" width="240" alt="Recovery check-in: soreness per muscle and the verdict button">
 </div>
+
+**2. Strength balance.** Each muscle's strength is compared with *your own* average from the last 8 weeks of lifts, rather than with other people. Blue means lagging, green means balanced, red means ahead. You get a **balance score**, concrete tips such as *"Your chest is 35% ahead of your back. Add more rows or pull-ups to even it out."*, and a breakdown of every muscle.
+
+<div align="center">
+<img src="docs/images/analytics_page_fitness_overview_balance_strength_1.png" width="240" alt="Strength balance silhouette">
+<img src="docs/images/analytics_page_fitness_overview_balance_strength_2.png" width="240" alt="Balance score, what to work on and muscle breakdown">
+</div>
+
+**3. Training volume.** Effective sets per muscle per week over the last 4 weeks, where harder sets count more. Each muscle is rated *low*, *adequate* or *high*, with push/pull and quad/hamstring checks, tips on what to add, and a **confidence indicator** showing how much data the verdict rests on.
+
+<div align="center">
+<img src="docs/images/analytics_page_fitness_overview_balance_volume_1.png" width="240" alt="Training volume silhouette, front and back">
+<img src="docs/images/analytics_page_fitness_overview_balance_volume_2.png" width="240" alt="Weekly effective sets per muscle with confidence">
+</div>
+
+**Body measurements.** At the bottom of both Balance tabs. Tap **Add** to log tape measurements (2–3 readings per site, averaged) with a standardised protocol. Athrion uses them three ways:
+
+- It flags **left/right asymmetries** that persist across sessions (*"Your left arm is 3.3% bigger than the right"*).
+- It shows **changes and proportions** (shoulders:waist, chest:waist, arm:calf, arm:wrist), with a warning when the waist grows as fast as the limbs.
+- After 8+ weeks it **calibrates the volume model** to how your muscles actually respond. Those are the small ×1.08 / ×0.93 factors next to each muscle in the volume list.
+
+<div align="center">
+<img src="docs/images/analytics_page_fitness_overview_balance_strength_3.png" width="240" alt="Body measurements: asymmetry, changes and proportions">
+</div>
+
+### 🥗 4. Nutrition: fuel your training
+
+<div align="center">
+<img src="docs/images/nutrition_page_mainView_1.png" width="240" alt="Nutrition page: daily targets and workout meals">
+<img src="docs/images/nutrition_page_mainView_2.png" width="240" alt="Nutrition page, scrolled: more workout meals and the water tracker">
+</div>
+
+- **Daily targets.** Calories eaten today, plus **protein, fat and carb goals** worked out from your bodyweight, goal and training days.
+- **Workout meals.** Ready-made meal ideas tagged *Bulking*, *Cutting* or *Energy*, each with calories and macros. **Add To Meal Plan** logs a meal for today in one tap; **Explore Plans** jumps to them.
+- **Water intake.** A bar pinned to the bottom of the page fills towards a 3 L daily goal; **Add** has quick sizes or a custom amount.
+
+<div align="center">
+<img src="docs/images/nutritionpage_addMeal_SearchForFoodView.png" width="240" alt="Add a meal: pick the meal slot and search for food">
+<img src="docs/images/nutritionpage_addMeal_FoodResults.png" width="240" alt="Food search results with calories and serving sizes">
+</div>
+
+**Add Meal** opens the food search:
+
+1. Pick the slot (**Breakfast**, **Lunch**, **Dinner**, **Snack** or **Smoothie**).
+2. Find the food by **typing**, by **voice** (microphone) or by scanning its **barcode** (camera). Results come from the open [Open Food Facts](https://world.openfoodfacts.org) database, localised to your language and country, and ranked so the closest name matches come first. Each shows its calories and serving size, with a filter for verified entries.
+3. Tap **+**, choose servings and days, and the calories land on your daily log. **My Meals**, **My Recipes** and **My Foods** keep the things you eat often.
 
 ### 🏆 Achieve & level up
 
@@ -167,7 +233,7 @@ An anatomical front/back silhouette in which every muscle is coloured by one of 
 ```mermaid
 flowchart LR
     subgraph Device["📱 On the device"]
-        UI["Flutter UI<br/>Home · Workout · Stats · Nutrition"]
+        UI["Flutter UI<br/>Home · Workout · Analytics · Nutrition"]
         Models["Deterministic models<br/>1RM · recovery · balance · volume · calibration"]
         Hive[("Hive<br/>local database")]
         Sensors["Pedometer · camera · microphone"]
@@ -210,7 +276,7 @@ The full architecture, every algorithm with its formulas, the database schema an
 | Exercise data | wger REST API |
 | Device features | `pedometer`, `permission_handler`, `mobile_scanner`, `speech_to_text`, `image_picker` |
 | Rendering | `flutter_svg` + `xml` (live-coloured anatomy SVGs), custom `CustomPainter` charts |
-| Tests | `flutter_test`: 114 unit and widget tests |
+| Tests | `flutter_test`: 125 unit and widget tests |
 
 ---
 
@@ -279,7 +345,8 @@ Corely_App/
     │   ├── Controllers/      ← UserProvider (profile state)
     │   ├── Models/           ← muscle groups, achievements, profile, food…
     │   ├── data/             ← services & models: tracking, recovery,
-    │   │                       balance, volume, measurements, AI, Supabase…
+    │   │                       balance, volume, measurements, nutrition,
+    │   │                       AI, Supabase…
     │   ├── Theme/            ← light/dark theme, CorelyColors
     │   └── Views/            ← auth, onboarding, home, workout, stats,
     │                           nutrition, settings, AI chat
