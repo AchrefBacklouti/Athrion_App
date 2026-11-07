@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import '../../../Models/food_item_model.dart';
+import '../../../data/food_search_ranking.dart';
 
 // ─── AddMealPage ──────────────────────────────────────────────────────────────
 
@@ -26,6 +27,16 @@ class _AddMealPageState extends State<AddMealPage>
   List<FoodItem> _more = [];
   bool _loading = false;
   bool _searched = false;
+
+  // Paging for "Show more results".
+  static const int _pageSize = 25;
+  String _query = '';
+  int _page = 1;
+  bool _hasMorePages = false;
+  bool _loadingMore = false;
+
+  /// Set when the food database couldn't be reached.
+  String? _searchError;
 
   final SpeechToText _speech = SpeechToText();
   bool _isListening = false;
@@ -96,57 +107,103 @@ class _AddMealPageState extends State<AddMealPage>
         _best = [];
         _more = [];
         _searched = false;
+        _searchError = null;
+        _hasMorePages = false;
       });
       return;
     }
     setState(() {
       _loading = true;
       _searched = true;
+      _searchError = null;
+      _query = query;
+      _page = 1;
     });
+    final items = await _fetchPage(query, 1);
+    if (!mounted || query != _query) return;
+    setState(() {
+      _loading = false;
+      if (items == null) {
+        _best = [];
+        _more = [];
+        _hasMorePages = false;
+        _searchError = "Couldn't reach the food database. Try again.";
+        return;
+      }
+      // Closest name matches first; the database's own order is loose.
+      final ranked = rankByName(items, query, (FoodItem f) => f.name);
+      _best = ranked.take(3).toList();
+      _more = ranked.skip(3).toList();
+      _hasMorePages = items.length == _pageSize;
+    });
+  }
+
+  /// Appends the next page of results under "More results".
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMorePages) return;
+    final query = _query;
+    setState(() => _loadingMore = true);
+    final items = await _fetchPage(query, _page + 1);
+    if (!mounted || query != _query) return;
+    setState(() {
+      _loadingMore = false;
+      if (items == null) return;
+      _page++;
+      final seen = {
+        for (final f in [..._best, ..._more]) f.id,
+      };
+      _more = [
+        ..._more,
+        ...rankByName(
+          items.where((f) => !seen.contains(f.id)).toList(),
+          query,
+          (FoodItem f) => f.name,
+        ),
+      ];
+      _hasMorePages = items.length == _pageSize;
+    });
+  }
+
+  /// One page of Open Food Facts results, or null if the request failed.
+  Future<List<FoodItem>?> _fetchPage(String query, int page) async {
     try {
+      final lang = _locale?.languageCode ?? 'en';
       final uri = Uri.parse(
         'https://world.openfoodfacts.org/cgi/search.pl'
         '?search_terms=${Uri.encodeComponent(query)}'
         '$_offLocaleParams'
-        '&search_simple=1&action=process&json=1&page_size=25',
+        '&search_simple=1&action=process&json=1'
+        '&page_size=$_pageSize&page=$page'
+        // Only what the list needs: much smaller and faster responses.
+        '&fields=id,code,product_name,product_name_$lang,nutriments,'
+        'serving_size,image_url,image_small_url',
       );
       final res = await http
           .get(uri, headers: {'User-Agent': 'CorelyApp/1.0'})
-          .timeout(const Duration(seconds: 10));
-      if (res.statusCode == 200) {
-        final raw = json.decode(res.body) as Map<String, dynamic>;
-        final items = ((raw['products'] as List<dynamic>?) ?? [])
-            .map((p) => (p as Map<String, dynamic>))
-            .where((p) => _localName(p).isNotEmpty)
-            .map((p) {
-              final n = p['nutriments'] as Map<String, dynamic>? ?? {};
-              return FoodItem(
-                id: (p['id'] ?? p['code'] ?? '').toString(),
-                name: _localName(p),
-                calories: (n['energy-kcal_100g'] as num?)?.toInt() ?? 0,
-                protein: (n['proteins_100g'] as num?)?.toDouble() ?? 0,
-                carbs: (n['carbohydrates_100g'] as num?)?.toDouble() ?? 0,
-                fats: (n['fat_100g'] as num?)?.toDouble() ?? 0,
-                servingSize: p['serving_size']?.toString() ?? '100g',
-                image: (p['image_url'] ?? p['image_small_url'] ?? '')
-                    .toString(),
-                source: 'openfoodfacts',
-              );
-            })
-            .toList();
-        if (!mounted) return;
-        setState(() {
-          _best = items.take(3).toList();
-          _more = items.skip(3).toList();
-          _loading = false;
-        });
-      } else {
-        if (!mounted) return;
-        setState(() => _loading = false);
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return null;
+      final raw = json.decode(res.body) as Map<String, dynamic>;
+      return ((raw['products'] as List<dynamic>?) ?? [])
+          .map((p) => (p as Map<String, dynamic>))
+          .where((p) => _localName(p).isNotEmpty)
+          .map((p) {
+            final n = p['nutriments'] as Map<String, dynamic>? ?? {};
+            return FoodItem(
+              id: (p['id'] ?? p['code'] ?? '').toString(),
+              name: _localName(p),
+              calories: (n['energy-kcal_100g'] as num?)?.toInt() ?? 0,
+              protein: (n['proteins_100g'] as num?)?.toDouble() ?? 0,
+              carbs: (n['carbohydrates_100g'] as num?)?.toDouble() ?? 0,
+              fats: (n['fat_100g'] as num?)?.toDouble() ?? 0,
+              servingSize: p['serving_size']?.toString() ?? '100g',
+              image: (p['image_url'] ?? p['image_small_url'] ?? '').toString(),
+              source: 'openfoodfacts',
+            );
+          })
+          .toList();
+    } catch (e) {
+      debugPrint('AddMealPage: food search failed: $e');
+      return null;
     }
   }
 
@@ -155,6 +212,9 @@ class _AddMealPageState extends State<AddMealPage>
     setState(() {
       _loading = true;
       _searched = true;
+      _searchError = null;
+      _hasMorePages = false;
+      _query = '';
     });
     try {
       final uri = Uri.parse(
@@ -197,10 +257,18 @@ class _AddMealPageState extends State<AddMealPage>
             ),
           );
         }
+      } else {
+        throw Exception('HTTP ${res.statusCode}');
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('AddMealPage: barcode lookup failed: $e');
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        _best = [];
+        _more = [];
+        _searchError = "Couldn't reach the food database. Try again.";
+      });
     }
   }
 
@@ -542,6 +610,9 @@ class _AddMealPageState extends State<AddMealPage>
     if (!_searched) {
       return _buildSearchMascot();
     }
+    if (_searchError != null) {
+      return _emptyState(Icons.cloud_off_rounded, _searchError!);
+    }
     if (_best.isEmpty && _more.isEmpty) {
       return _emptyState(Icons.search_off, 'No results found');
     }
@@ -559,15 +630,28 @@ class _AddMealPageState extends State<AddMealPage>
           const SizedBox(height: 10),
           ..._more.map((f) => _FoodRow(food: f, onTap: () => _openDetail(f))),
           const SizedBox(height: 8),
-          Center(
-            child: TextButton(
-              onPressed: () {},
-              child: const Text(
-                'Show more results...',
-                style: TextStyle(color: Colors.blue, fontSize: 13),
-              ),
+          if (_hasMorePages)
+            Center(
+              child: _loadingMore
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.blue,
+                          strokeWidth: 2,
+                        ),
+                      ),
+                    )
+                  : TextButton(
+                      onPressed: _loadMore,
+                      child: const Text(
+                        'Show more results...',
+                        style: TextStyle(color: Colors.blue, fontSize: 13),
+                      ),
+                    ),
             ),
-          ),
         ],
       ],
     );

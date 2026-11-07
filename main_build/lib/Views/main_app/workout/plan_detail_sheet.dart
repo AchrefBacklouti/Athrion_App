@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/main_app/workout/edit_plan_page.dart';
+import 'package:main_build/Views/main_app/workout/widgets/plan_cover.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/data_service.dart';
@@ -143,7 +144,11 @@ class _PlanDetailSheetState extends State<PlanDetailSheet> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.asset(plan.imageAsset!, fit: BoxFit.cover),
+                    Image.asset(
+                      plan.imageAsset!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const PlanCoverPlaceholder(),
+                    ),
                     Container(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

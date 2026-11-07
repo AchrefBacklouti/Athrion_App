@@ -177,13 +177,7 @@ class _AiChatPageState extends State<AiChatPage> {
         if (!mounted) return;
         setState(() {
           _isTyping = false;
-          _messages.add(
-            _Message(
-              text:
-                  "Corely AI is busy right now — give it a sec and try again 💪",
-              isBot: true,
-            ),
-          );
+          _messages.add(_Message(text: _aiErrorText(e), isBot: true));
         });
       }
       _scrollToBottom();
@@ -210,13 +204,7 @@ class _AiChatPageState extends State<AiChatPage> {
       if (!mounted) return;
       setState(() {
         _isTyping = false;
-        _messages.add(
-          _Message(
-            text:
-                "Corely AI is busy right now — give it a sec and try again 💪",
-            isBot: true,
-          ),
-        );
+        _messages.add(_Message(text: _aiErrorText(e), isBot: true));
       });
     }
     _scrollToBottom();
@@ -290,7 +278,18 @@ class _AiChatPageState extends State<AiChatPage> {
       }
       if (lastResponse.statusCode != 503) break;
     }
-    throw Exception('HTTP ${lastResponse?.statusCode}');
+    throw _GeminiHttpError(lastResponse?.statusCode);
+  }
+
+  /// What to tell the user when a Gemini call fails. A rejected key
+  /// (400/401/403) won't fix itself by waiting, so say so.
+  static String _aiErrorText(Object error) {
+    final status = error is _GeminiHttpError ? error.statusCode : null;
+    if (status == 400 || status == 401 || status == 403) {
+      return "Corely AI can't connect right now: the AI service rejected the "
+          "app's API key. The app needs a new Gemini key.";
+    }
+    return "Corely AI is busy right now — give it a sec and try again 💪";
   }
 
   // ── Recommendation flow ──────────────────────────────────────────────────
@@ -363,42 +362,19 @@ class _AiChatPageState extends State<AiChatPage> {
       _awaitingRecommendationChoice = false;
       _isTyping = true;
     });
+    // Same source as the Workout tab: the Supabase library, or the built-in
+    // plans when it's empty or unreachable. Needs no AI call.
+    var plans = <WorkoutPlan>[];
     try {
-      final plans = await SupabaseService.getSuggestedPlans();
-      if (!mounted) return;
-      if (plans.isEmpty) {
-        setState(() {
-          _isTyping = false;
-          _messages.add(
-            const _Message(
-              text:
-                  "Couldn't load the library right now — generating a custom plan for you instead!",
-              isBot: true,
-            ),
-          );
-        });
-        _scrollToBottom();
-        await _callGeminiAndRespond();
-        return;
-      }
-      _recommendationPlans = _rankPlans(plans);
-      _recommendationIndex = 0;
-      _showRecommendationCard(0);
+      plans = await SupabaseService.getSuggestedPlans();
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isTyping = false;
-        _messages.add(
-          const _Message(
-            text:
-                "Ran into an issue loading the library — generating a custom plan for you!",
-            isBot: true,
-          ),
-        );
-      });
-      _scrollToBottom();
-      await _callGeminiAndRespond();
+      debugPrint('AiChatPage: library unavailable, using built-in plans: $e');
     }
+    if (!mounted) return;
+    if (plans.isEmpty) plans = kSuggestedPlans;
+    _recommendationPlans = _rankPlans(plans);
+    _recommendationIndex = 0;
+    _showRecommendationCard(0);
   }
 
   void _showRecommendationCard(int index) {
@@ -444,13 +420,7 @@ class _AiChatPageState extends State<AiChatPage> {
       if (!mounted) return;
       setState(() {
         _isTyping = false;
-        _messages.add(
-          _Message(
-            text:
-                "Corely AI is busy right now — give it a sec and try again 💪",
-            isBot: true,
-          ),
-        );
+        _messages.add(_Message(text: _aiErrorText(e), isBot: true));
       });
     }
     _scrollToBottom();
@@ -621,8 +591,9 @@ class _AiChatPageState extends State<AiChatPage> {
       r'(\d+)\s*sets?\s*(?:(?:of|,)\s*)?(\d+(?:[–\-]\d+)?)\s*(?:reps?)?',
       caseSensitive: false,
     );
+    // Reps can be a range ("8-12") or a time ("15 mins") for cardio.
     final exTagRe = RegExp(
-      r'\[EX:\s*(.+?)\s*\|\s*(\d+)\s*\|\s*([\d\-–]+)\]',
+      r'\[EX:\s*(.+?)\s*\|\s*(\d+)\s*\|\s*([^\]]+?)\s*\]',
       caseSensitive: false,
     );
 
@@ -882,6 +853,15 @@ class _AiChatPageState extends State<AiChatPage> {
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
+/// A non-200 reply from Gemini (after retries).
+class _GeminiHttpError implements Exception {
+  final int? statusCode;
+  const _GeminiHttpError(this.statusCode);
+
+  @override
+  String toString() => 'Gemini request failed: HTTP $statusCode';
+}
+
 class _Message {
   final String text;
   final bool isBot;
@@ -920,6 +900,98 @@ class _Message {
         lower.contains('exercise plan');
     return (hasDays && hasExerciseTerms) ||
         (hasExerciseTerms && hasWorkoutTerms);
+  }
+}
+
+// ─── Bot reply formatting ─────────────────────────────────────────────────────
+
+/// Shows a bot reply the way it's meant to read: the `[EX: name | sets |
+/// reps]` plan tags as exercise lines, markdown headings, bullets, **bold**
+/// and *italic*, without the raw symbols.
+@visibleForTesting
+class BotMessageText extends StatelessWidget {
+  const BotMessageText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  static final _exTag = RegExp(
+    r'\[EX:\s*(.+?)\s*\|\s*(\d+)\s*\|\s*([^\]]+?)\s*\]',
+    caseSensitive: false,
+  );
+  static final _heading = RegExp(r'^#{1,6}\s+');
+  static final _bullet = RegExp(r'^[-*•]\s+');
+  static final _emphasis = RegExp(
+    r'\*\*(.+?)\*\*|\*([^*\s](?:[^*]*?[^*\s])?)\*',
+  );
+
+  /// "3 × 8-12", or just "15 min" for a single timed effort.
+  static String setsAndReps(String sets, String reps) =>
+      sets == '1' && RegExp('[a-z]', caseSensitive: false).hasMatch(reps)
+      ? reps
+      : '$sets × $reps';
+
+  @override
+  Widget build(BuildContext context) {
+    const bold = TextStyle(fontWeight: FontWeight.w700);
+    final spans = <InlineSpan>[];
+    final lines = text.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (i > 0) spans.add(const TextSpan(text: '\n'));
+      var line = lines[i].trimRight();
+
+      final ex = _exTag.firstMatch(line);
+      if (ex != null) {
+        spans
+          ..add(const TextSpan(text: '•  '))
+          ..add(TextSpan(text: ex.group(1), style: bold))
+          ..add(
+            TextSpan(text: '   ${setsAndReps(ex.group(2)!, ex.group(3)!)}'),
+          );
+        final rest = line.substring(ex.end).trim();
+        if (rest.isNotEmpty) spans.addAll(_inline(' $rest'));
+        continue;
+      }
+      if (_heading.hasMatch(line)) {
+        spans.add(
+          TextSpan(
+            text: line.replaceFirst(_heading, '').replaceAll('**', '').trim(),
+            style: bold.copyWith(fontSize: (style?.fontSize ?? 14) + 1),
+          ),
+        );
+        continue;
+      }
+      final trimmed = line.trimLeft();
+      if (_bullet.hasMatch(trimmed)) {
+        line = '•  ${trimmed.replaceFirst(_bullet, '')}';
+      }
+      spans.addAll(_inline(line));
+    }
+    return Text.rich(TextSpan(style: style, children: spans));
+  }
+
+  static List<InlineSpan> _inline(String line) {
+    final out = <InlineSpan>[];
+    var last = 0;
+    for (final m in _emphasis.allMatches(line)) {
+      if (m.start > last) {
+        out.add(TextSpan(text: line.substring(last, m.start)));
+      }
+      out.add(
+        m.group(1) != null
+            ? TextSpan(
+                text: m.group(1),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              )
+            : TextSpan(
+                text: m.group(2),
+                style: const TextStyle(fontStyle: FontStyle.italic),
+              ),
+      );
+      last = m.end;
+    }
+    if (last < line.length) out.add(TextSpan(text: line.substring(last)));
+    return out;
   }
 }
 
@@ -987,14 +1059,23 @@ class _MessageBubble extends StatelessWidget {
                     ),
                     border: isBot ? Border.all(color: c.border) : null,
                   ),
-                  child: Text(
-                    message.displayText,
-                    style: TextStyle(
-                      color: isBot ? c.textPrimary : Colors.black,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
+                  child: isBot
+                      ? BotMessageText(
+                          message.displayText,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 14,
+                            height: 1.4,
+                          ),
+                        )
+                      : Text(
+                          message.displayText,
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontSize: 14,
+                            height: 1.4,
+                          ),
+                        ),
                 ),
                 if (onSave != null) ...[
                   const SizedBox(height: 4),

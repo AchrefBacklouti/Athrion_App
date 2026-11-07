@@ -4,6 +4,7 @@ import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/Views/main_app/workout/edit_plan_page.dart';
 import 'package:main_build/Views/main_app/workout/play_plan_page.dart';
 import 'package:main_build/Views/main_app/workout/plan_detail_sheet.dart'; // ← import the shared sheet
+import 'package:main_build/Views/main_app/workout/widgets/plan_cover.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/data/data_service.dart';
 import 'package:main_build/data/supabase_service.dart';
@@ -11,7 +12,6 @@ import 'package:main_build/data/exercise_cache_service.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/plan_share_service.dart';
-import 'dart:io';
 
 // ─────────────────────────────────────────────
 // Main page
@@ -926,34 +926,7 @@ class _SuggestedCard extends StatelessWidget {
             aspectRatio: 1,
             child: Stack(
               children: [
-                if (plan.imageAsset != null)
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(plan.imageAsset!, fit: BoxFit.cover),
-                    ),
-                  )
-                else if (plan.imagePath != null &&
-                    File(plan.imagePath!).existsSync())
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.file(
-                        File(plan.imagePath!),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  )
-                else
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(
-                        'assets/images/placeholder.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
+                Positioned.fill(child: PlanCover(plan: plan)),
                 Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
@@ -1035,13 +1008,10 @@ class _SuggestedCard extends StatelessWidget {
         child: Row(
           children: [
             if (plan.imageAsset != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: 60,
-                  height: 60,
-                  child: Image.asset(plan.imageAsset!, fit: BoxFit.cover),
-                ),
+              SizedBox(
+                width: 60,
+                height: 60,
+                child: PlanCover(plan: plan, radius: 10),
               )
             else
               Container(
@@ -1188,34 +1158,9 @@ class _WorkoutCard extends StatelessWidget {
             aspectRatio: 1,
             child: Stack(
               children: [
-                if (plan.imagePath != null &&
-                    File(plan.imagePath!).existsSync())
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.file(
-                        File(plan.imagePath!),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  )
-                else if (plan.imageAsset != null)
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(plan.imageAsset!, fit: BoxFit.cover),
-                    ),
-                  )
-                else
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.asset(
-                        'assets/images/placeholder.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
+                Positioned.fill(
+                  child: PlanCover(plan: plan, photoFirst: true),
+                ),
                 Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
@@ -1279,12 +1224,7 @@ class _WorkoutCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               clipBehavior: Clip.hardEdge,
-              child:
-                  (plan.imagePath != null && File(plan.imagePath!).existsSync())
-                  ? Image.file(File(plan.imagePath!), fit: BoxFit.cover)
-                  : (plan.imageAsset != null
-                        ? Image.asset(plan.imageAsset!, fit: BoxFit.cover)
-                        : Icon(Icons.fitness_center, color: c.accent)),
+              child: PlanCover(plan: plan, photoFirst: true, radius: 12),
             ),
             const SizedBox(width: 16),
             Expanded(

@@ -389,7 +389,8 @@ List<String> balanceTips(MuscleBalance balance, {int max = 3}) {
     final ahead = av / bv - 1;
     if (ahead > 0.15) {
       tips.add(
-        'Your $aName is ${(ahead * 100).round()}% ahead of your $bName. '
+        'Your $aName ${_isAre(aName)} ${(ahead * 100).round()}% ahead of your '
+        '$bName. '
         'Add more $bSuggest to even it out.',
       );
     }
@@ -404,9 +405,14 @@ List<String> balanceTips(MuscleBalance balance, {int max = 3}) {
     );
     if (mentioned) continue;
     tips.add(
-      '${e.key.label} is lagging ${(-e.value * 100).round()}% behind your '
+      '${e.key.label} ${_isAre(e.key.label)} lagging '
+      '${(-e.value * 100).round()}% behind your '
       'average. Try ${_suggestions[e.key] ?? 'more direct work'}.',
     );
   }
   return tips.take(math.max(0, max)).toList();
 }
+
+/// "is" or "are" for a muscle name: "chest is", "triceps are".
+String _isAre(String muscle) =>
+    muscle.toLowerCase().endsWith('s') ? 'are' : 'is';

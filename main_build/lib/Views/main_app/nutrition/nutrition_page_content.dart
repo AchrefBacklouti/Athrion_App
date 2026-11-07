@@ -3,6 +3,8 @@ import 'add_meal_page.dart';
 import 'package:main_build/Theme/app_theme.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
 import 'package:main_build/Models/food_item_model.dart';
+import 'package:main_build/Controllers/user_provider.dart';
+import 'package:main_build/data/nutrition_targets.dart';
 
 class NutritionPageContent extends StatefulWidget {
   const NutritionPageContent({super.key});
@@ -15,6 +17,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
   double _waterMl = 0;
   double _todayCalories = 0;
   static const double _goalMl = 3000;
+  final _mealsKey = GlobalKey();
 
   @override
   void initState() {
@@ -70,7 +73,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
                 const SizedBox(height: 10),
                 _buildStatsRow(),
                 const SizedBox(height: 20),
-                const _SectionLabel('Workout Meals'),
+                _SectionLabel('Workout Meals', key: _mealsKey),
                 const SizedBox(height: 10),
                 _buildMealsList(),
                 const SizedBox(height: 8),
@@ -131,7 +134,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
           children: [
             Expanded(
               child: ElevatedButton(
-                onPressed: () {},
+                onPressed: _scrollToMeals,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
@@ -161,48 +164,83 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
   }
 
   Widget _buildStatsRow() {
-    return Column(
-      children: [
-        Row(
+    // Goals follow the profile (bodyweight, goal, training days).
+    return ListenableBuilder(
+      listenable: UserProvider.instance,
+      builder: (context, _) {
+        final t = macroTargetsFor(UserProvider.instance.userProfile);
+        return Column(
           children: [
-            Expanded(
-              child: _StatCard(
-                icon: Icons.local_fire_department_outlined,
-                title: 'Daily Calories',
-                value: _todayCalories.toStringAsFixed(0),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatCard(
+                    icon: Icons.local_fire_department_outlined,
+                    title: 'Daily Calories',
+                    value: _todayCalories.toStringAsFixed(0),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _StatCard(
+                    icon: Icons.egg_outlined,
+                    title: 'Protein Goal',
+                    value: '${t.protein}g',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: _StatCard(
-                icon: Icons.egg_outlined,
-                title: 'Protein Goal',
-                value: '145g',
-              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatCard(
+                    icon: Icons.opacity,
+                    title: 'Fat Goal',
+                    value: '${t.fat}g',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _StatCard(
+                    icon: Icons.grain,
+                    title: 'Carbs Goal',
+                    value: '${t.carbs}g',
+                  ),
+                ),
+              ],
             ),
           ],
+        );
+      },
+    );
+  }
+
+  /// Logs a suggested meal's calories for today.
+  Future<void> _logMeal(Meal meal) async {
+    final total = await DailyTrackingService.addCalories(
+      calories: meal.calories.toDouble(),
+    );
+    if (!mounted) return;
+    setState(() => _todayCalories = total);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          '${meal.name} added to today: +${meal.calories} kcal '
+          '(${total.toStringAsFixed(0)} kcal so far)',
         ),
-        const SizedBox(height: 12),
-        const Row(
-          children: [
-            Expanded(
-              child: _StatCard(
-                icon: Icons.opacity,
-                title: 'Fat Goal',
-                value: '65g',
-              ),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: _StatCard(
-                icon: Icons.grain,
-                title: 'Carbs Goal',
-                value: '250g',
-              ),
-            ),
-          ],
-        ),
-      ],
+      ),
+    );
+  }
+
+  void _scrollToMeals() {
+    final target = _mealsKey.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
     );
   }
 
@@ -212,7 +250,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
           .map(
             (meal) => Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: _MealCard(meal: meal),
+              child: _MealCard(meal: meal, onAdd: () => _logMeal(meal)),
             ),
           )
           .toList(),
@@ -332,7 +370,7 @@ class _NutritionPageContentState extends State<NutritionPageContent> {
 // ─── Section label ────────────────────────────────────────────────────────────
 
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+  const _SectionLabel(this.text, {super.key});
 
   final String text;
 
@@ -633,7 +671,8 @@ const List<Meal> meals = [
 
 class _MealCard extends StatelessWidget {
   final Meal meal;
-  const _MealCard({required this.meal});
+  final VoidCallback onAdd;
+  const _MealCard({required this.meal, required this.onAdd});
 
   @override
   Widget build(BuildContext context) {
@@ -751,7 +790,7 @@ class _MealCard extends StatelessWidget {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () {},
+                    onPressed: onAdd,
                     child: const Text('Add To Meal Plan'),
                   ),
                 ),

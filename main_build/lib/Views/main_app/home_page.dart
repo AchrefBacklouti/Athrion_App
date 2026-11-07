@@ -350,8 +350,11 @@ class _DraggableChatBubble extends StatefulWidget {
 }
 
 class _DraggableChatBubbleState extends State<_DraggableChatBubble> {
-  Offset _pos = Offset.zero;
-  bool _initialized = false;
+  // Position as a fraction of the area the bubble can move in (0 = left /
+  // top, 1 = right / bottom), so it stays on screen when the window is
+  // resized or rotated. Starts in the bottom-right corner.
+  double _fx = 1;
+  double _fy = 1;
   bool _snapping = false;
   bool _dragging = false;
 
@@ -363,13 +366,15 @@ class _DraggableChatBubbleState extends State<_DraggableChatBubble> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        final h = constraints.maxHeight;
-
-        if (!_initialized) {
-          _pos = Offset(w - _size - _edgePad, h - _size - _bottomPad);
-          _initialized = true;
-        }
+        // How far the bubble can travel; 0 when the area is too small.
+        final rangeX = (constraints.maxWidth - _size - 2 * _edgePad).clamp(
+          0.0,
+          double.infinity,
+        );
+        final rangeY = (constraints.maxHeight - _size - _edgePad - _bottomPad)
+            .clamp(0.0, double.infinity);
+        double fraction(double value, double range) =>
+            range == 0 ? 0 : (value / range).clamp(0.0, 1.0);
 
         return Stack(
           children: [
@@ -378,8 +383,8 @@ class _DraggableChatBubbleState extends State<_DraggableChatBubble> {
                   ? const Duration(milliseconds: 320)
                   : Duration.zero,
               curve: Curves.easeOutBack,
-              left: _pos.dx,
-              top: _pos.dy,
+              left: _edgePad + _fx * rangeX,
+              top: _edgePad + _fy * rangeY,
               width: _size,
               height: _size,
               child: GestureDetector(
@@ -389,27 +394,15 @@ class _DraggableChatBubbleState extends State<_DraggableChatBubble> {
                   _dragging = true;
                 }),
                 onPanUpdate: (d) => setState(() {
-                  _pos = Offset(
-                    (_pos.dx + d.delta.dx).clamp(
-                      _edgePad,
-                      w - _size - _edgePad,
-                    ),
-                    (_pos.dy + d.delta.dy).clamp(
-                      _edgePad,
-                      h - _size - _bottomPad,
-                    ),
-                  );
+                  _fx = fraction(_fx * rangeX + d.delta.dx, rangeX);
+                  _fy = fraction(_fy * rangeY + d.delta.dy, rangeY);
                 }),
-                onPanEnd: (_) {
-                  final snapX = _pos.dx + _size / 2 < w / 2
-                      ? _edgePad
-                      : w - _size - _edgePad;
-                  setState(() {
-                    _snapping = true;
-                    _dragging = false;
-                    _pos = Offset(snapX, _pos.dy);
-                  });
-                },
+                onPanEnd: (_) => setState(() {
+                  // Snap to the nearer side.
+                  _snapping = true;
+                  _dragging = false;
+                  _fx = _fx < 0.5 ? 0 : 1;
+                }),
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 120),
                   opacity: _dragging ? 0.82 : 1.0,

@@ -82,6 +82,20 @@ void main() {
       expect(balanceTips(b).first, startsWith('Your chest is'));
     });
 
+    test('tips use "are" for plural muscle names', () {
+      final b = computeMuscleBalance([
+        day({
+          'Bench Press': 100,
+          'Squat': 140,
+          'Barbell Row': 100,
+          'Standing Calf Raise': 20, // far below the rest
+        }),
+      ]);
+      final tips = balanceTips(b, max: 10);
+      expect(tips, contains(startsWith('Calves are lagging')));
+      expect(tips.join(' '), isNot(contains('Calves is')));
+    });
+
     test('keeps the best e1RM per exercise across days', () {
       final b = computeMuscleBalance([
         day({'Bench Press': 60, 'Squat': 145, 'Barbell Row': 95}),
