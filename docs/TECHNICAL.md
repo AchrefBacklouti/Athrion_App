@@ -553,6 +553,14 @@ titles < 5 Rookie · < 10 Committed · < 20 Seasoned · < 35 Elite · Legendary 
 
 The wger exercises are cached for 7 days. A PIN-protected admin screen chooses which exercises appear in the plan builder, and the builder filters by body part and equipment.
 
+**Exercise pictures** (`ExerciseMuscleMap` in `SharedWidgets/exercise_muscle_map.dart`). Only about a third of wger's exercises have a photo, and the built-in plans name their exercises without one, so every exercise is drawn as a muscle map instead:
+
+- `ExerciseMuscleResolver` gives the primary and secondary muscles (from the library data, or from the name). The anatomy SVGs are recoloured with the same code as the Fitness Overview (`SharedWidgets/anatomy_svg.dart`): primary muscles in the accent colour, secondary ones dimmer, the rest dark.
+- Wide boxes show front and back. Squarish ones show the side with more primary muscles and zoom into the upper or lower half of the body, so the muscles stay readable at 44–60 px.
+- Exercises with no muscles (runs, walks, warm-ups) get a cardio or dumbbell card.
+- Coloured SVGs are cached per muscle combination and theme, so a long list only builds a handful.
+- The exercise details pop-up and the live-training info sheet show the wger photo as a form reference when there is one, with its CC BY-SA credit, and fall back to the muscle map. Plan exercises now save the photo's full address; older saves kept only the file name, which can't be resolved.
+
 ### 10.7 Weight log
 
 `WeightLogService` · `log_weight_sheet.dart`
@@ -578,7 +586,7 @@ flutter analyze
 flutter test
 ```
 
-There are **130 tests** across 19 files, and all of them pass.
+There are **136 tests** across 20 files, and all of them pass.
 
 | Area | Files |
 |---|---|
@@ -596,6 +604,7 @@ There are **130 tests** across 19 files, and all of them pass.
 | Food search ranking | `food_search_ranking_test.dart` |
 | Nutrition targets, logging a suggested meal | `nutrition_test.dart` |
 | Plan covers, old image paths, offline Workout tab | `plan_covers_test.dart` |
+| Exercise muscle maps, exercise photo addresses | `exercise_muscle_map_test.dart` |
 
 **Techniques**
 

@@ -88,7 +88,8 @@ The Workout page is where you choose *what* to train and then *do* it.
 | **Share codes** | Every plan can be exported as a compact share code and imported on another device, so you can pass your programme to a training partner. |
 | **Live training mode** | Step through each exercise logging reps, weight and **RPE** per set, tick sets as done, add sets, and see a summary with what you improved. Progress autosaves, so you can leave mid-session and resume later. Every finished workout feeds the graphs, the body models and your XP. |
 | **RPE guide** | A built-in explainer (tap the ⓘ next to RPE) keeps effort ratings consistent, because bad RPE input is the biggest source of noise. |
-| **Exercise library** | Hundreds of exercises from the open [wger](https://wger.de) database with primary and secondary muscles, equipment and images. Filter by body part and equipment; the library is cached on-device for a week. |
+| **Exercise library** | Hundreds of exercises from the open [wger](https://wger.de) database with primary and secondary muscles, equipment and photos. Filter by body part and equipment; the library is cached on-device for a week. |
+| **Muscle maps** | Every exercise is pictured as a small body map with the muscles it trains lit up: main muscles bright, helpers dimmer. It works for every exercise, offline, and tells you at a glance what a movement hits. Tap an exercise for its photo as a form reference, when one exists. |
 | **Supplements guide** | Info cards for whey, casein, creatine, BCAAs, pre-workout, omega-3, multivitamins and caffeine. |
 
 #### Let the coach build it for you
@@ -276,7 +277,7 @@ The full architecture, every algorithm with its formulas, the database schema an
 | Exercise data | wger REST API |
 | Device features | `pedometer`, `permission_handler`, `mobile_scanner`, `speech_to_text`, `image_picker` |
 | Rendering | `flutter_svg` + `xml` (live-coloured anatomy SVGs), custom `CustomPainter` charts |
-| Tests | `flutter_test`: 130 unit and widget tests |
+| Tests | `flutter_test`: 136 unit and widget tests |
 
 ---
 
@@ -359,7 +360,7 @@ Corely_App/
 
 ## 🙏 Credits
 
-- Exercise data from **[wger](https://wger.de)** (CC-BY-SA).
+- Exercise data and photos from **[wger](https://wger.de)** (CC-BY-SA).
 - Food data from **[Open Food Facts](https://world.openfoodfacts.org)** (Open Database License).
 - AI by **Google Gemini**. Backend by **Supabase**.
 

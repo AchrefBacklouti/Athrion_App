@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/main_app/workout/start_train.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/data/workout_progress_service.dart';
@@ -390,14 +391,7 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _ExerciseThumb(
-                                  imageAsset: exercise['imageAsset']
-                                      ?.toString(),
-                                  imagePath: exercise['imagePath']?.toString(),
-                                  imageUrl:
-                                      exercise['imageUrl']?.toString() ??
-                                      exercise['gifUrl']?.toString(),
-                                ),
+                                _ExerciseThumb(exercise: exercise),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -483,55 +477,34 @@ class _DayArrowButton extends StatelessWidget {
   }
 }
 
+/// A photo the user attached to the exercise, otherwise its muscle map.
 class _ExerciseThumb extends StatelessWidget {
-  final String? imageAsset;
-  final String? imagePath;
-  final String? imageUrl;
+  final Map<String, dynamic> exercise;
 
-  const _ExerciseThumb({
-    required this.imageAsset,
-    required this.imagePath,
-    required this.imageUrl,
-  });
+  const _ExerciseThumb({required this.exercise});
 
   @override
   Widget build(BuildContext context) {
-    Widget child;
-
-    if (imagePath != null && imagePath!.isNotEmpty) {
-      child = Image.file(
-        File(imagePath!),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
-    } else if (imageUrl != null && imageUrl!.startsWith('http')) {
-      child = Image.network(
-        imageUrl!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
-    } else if (imageAsset != null && imageAsset!.isNotEmpty) {
-      child = Image.asset(
-        imageAsset!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallback(),
-      );
-    } else {
-      child = _fallback();
-    }
+    final map = ExerciseMuscleMap.fromMap(exercise);
+    final imagePath = exercise['imagePath']?.toString() ?? '';
+    final imageAsset = exercise['imageAsset']?.toString() ?? '';
+    final Widget child = imagePath.isNotEmpty
+        ? Image.file(
+            File(imagePath),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => map,
+          )
+        : imageAsset.isNotEmpty
+        ? Image.asset(
+            imageAsset,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => map,
+          )
+        : map;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: SizedBox(width: 44, height: 44, child: child),
-    );
-  }
-
-  Widget _fallback() {
-    final palette = AppTheme.darkColors;
-    return Container(
-      color: palette.surface,
-      alignment: Alignment.center,
-      child: Icon(Icons.fitness_center, color: palette.textMuted, size: 18),
     );
   }
 }

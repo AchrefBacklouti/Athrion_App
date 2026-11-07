@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/SharedWidgets/rpe_info_sheet.dart';
 
 CorelyColors _workoutPalette(BuildContext context) {
@@ -555,10 +556,6 @@ class _StartTrainPageState extends State<StartTrainPage> {
   }
 
   Future<void> _showExerciseInfo() async {
-    final imageAsset = _exercise['imageAsset']?.toString();
-    final imagePath = _exercise['imagePath']?.toString();
-    final imageUrl =
-        _exercise['imageUrl']?.toString() ?? _exercise['gifUrl']?.toString();
     final palette = _workoutPalette(context);
 
     await showModalBottomSheet<void>(
@@ -598,9 +595,8 @@ class _StartTrainPageState extends State<StartTrainPage> {
                         width: double.infinity,
                         height: 250,
                         child: _ExerciseImage(
-                          imageAsset: imageAsset,
-                          imagePath: imagePath,
-                          imageUrl: imageUrl,
+                          exercise: _exercise,
+                          showPhoto: true,
                         ),
                       ),
                     ),
@@ -681,10 +677,6 @@ class _StartTrainPageState extends State<StartTrainPage> {
     final palette =
         theme.extension<CorelyColors>() ??
         (isDarkMode ? AppTheme.darkColors : AppTheme.lightColors);
-    final imageAsset = _exercise['imageAsset']?.toString();
-    final imagePath = _exercise['imagePath']?.toString();
-    final imageUrl =
-        _exercise['imageUrl']?.toString() ?? _exercise['gifUrl']?.toString();
 
     return PopScope(
       canPop: false,
@@ -776,11 +768,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _ExerciseImage(
-                        imageAsset: imageAsset,
-                        imagePath: imagePath,
-                        imageUrl: imageUrl,
-                      ),
+                      _ExerciseImage(exercise: _exercise),
                       Positioned(
                         top: 12,
                         right: 12,
@@ -1059,57 +1047,37 @@ class _RepLine {
   }
 }
 
+/// A photo the user attached to the exercise, otherwise its muscle map.
+/// With [showPhoto] (the info sheet), the exercise's library photo comes
+/// before the muscle map, as a form reference.
 class _ExerciseImage extends StatelessWidget {
-  final String? imageAsset;
-  final String? imagePath;
-  final String? imageUrl;
+  final Map<String, dynamic> exercise;
+  final bool showPhoto;
 
-  const _ExerciseImage({
-    required this.imageAsset,
-    required this.imagePath,
-    required this.imageUrl,
-  });
+  const _ExerciseImage({required this.exercise, this.showPhoto = false});
 
   @override
   Widget build(BuildContext context) {
-    if (imagePath != null && imagePath!.isNotEmpty) {
+    final map = ExerciseMuscleMap.fromMap(exercise);
+    final imagePath = exercise['imagePath']?.toString() ?? '';
+    if (imagePath.isNotEmpty) {
       return Image.file(
-        File(imagePath!),
+        File(imagePath),
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _imageFallback(),
+        errorBuilder: (_, _, _) => map,
       );
     }
-
-    if (imageUrl != null && imageUrl!.startsWith('http')) {
-      return Image.network(
-        imageUrl!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _imageFallback(),
-      );
-    }
-
-    if (imageAsset != null && imageAsset!.isNotEmpty) {
+    final imageAsset = exercise['imageAsset']?.toString() ?? '';
+    if (imageAsset.isNotEmpty) {
       return Image.asset(
-        imageAsset!,
+        imageAsset,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _imageFallback(),
+        errorBuilder: (_, _, _) => map,
       );
     }
-
-    return _imageFallback();
-  }
-
-  Widget _imageFallback() {
-    final palette = AppTheme.darkColors;
-    return Container(
-      color: palette.surface,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.fitness_center_rounded,
-        color: palette.textMuted,
-        size: 64,
-      ),
-    );
+    final photo = showPhoto ? exercisePhotoUrl(exercise) : null;
+    if (photo != null) return ExercisePhoto(url: photo, fallback: map);
+    return map;
   }
 }
 

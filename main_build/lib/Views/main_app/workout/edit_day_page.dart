@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/Models/exercise.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/main_app/workout/exercise_visibility_page.dart';
 import 'package:main_build/Views/main_app/workout/widgets/filter_widgets.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
@@ -156,29 +157,30 @@ class _EditDayPageState extends State<EditDayPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (exercise.gifUrl != null)
+                // The library photo for form, when there is one, and the
+                // muscles it works.
+                if (exercise.gifUrl != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      exercise.gifUrl!,
+                    child: SizedBox(
                       height: 180,
                       width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        height: 180,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: palette.surfaceRaised,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.fitness_center,
-                          color: palette.accent,
-                          size: 36,
-                        ),
+                      child: ExercisePhoto(
+                        url: exercise.gifUrl!,
+                        fallback: ExerciseMuscleMap.fromExercise(exercise),
                       ),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    height: exercise.gifUrl != null ? 140 : 180,
+                    width: double.infinity,
+                    child: ExerciseMuscleMap.fromExercise(exercise),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   exercise.name,
@@ -533,28 +535,8 @@ class _EditDayPageState extends State<EditDayPage> {
                                   color: palette.surfaceRaised,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: exercise.gifUrl != null
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.network(
-                                          exercise.gifUrl!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Center(
-                                            child: Icon(
-                                              Icons.fitness_center,
-                                              color: palette.accent,
-                                              size: 28,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    : Center(
-                                        child: Icon(
-                                          Icons.fitness_center,
-                                          color: palette.accent,
-                                          size: 28,
-                                        ),
-                                      ),
+                                clipBehavior: Clip.antiAlias,
+                                child: ExerciseMuscleMap.fromExercise(exercise),
                               ),
                             ),
                             // Exercise info

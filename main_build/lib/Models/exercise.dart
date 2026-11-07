@@ -73,7 +73,8 @@ class Exercise {
       'category': bodyPart,
       'primaryMuscles': target.split(', '),
       'equipment': equipment,
-      'images': gifUrl != null ? [gifUrl!.split('/').last] : [],
+      // The full address: a bare file name can't be resolved again later.
+      'images': gifUrl != null ? [gifUrl] : [],
       'force': force,
       'level': level,
       'mechanic': mechanic,

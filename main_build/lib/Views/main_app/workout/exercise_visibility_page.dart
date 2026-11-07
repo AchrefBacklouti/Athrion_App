@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:main_build/Models/exercise.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
 
 class ExerciseVisibilityPage extends StatefulWidget {
@@ -372,24 +373,14 @@ class _ExerciseVisibilityPageState extends State<ExerciseVisibilityPage> {
                                     color: palette.textSecondary,
                                   ),
                                 ),
-                                secondary: ex.gifUrl != null
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.network(
-                                          ex.gifUrl!,
-                                          width: 44,
-                                          height: 44,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Icon(
-                                            Icons.fitness_center,
-                                            color: palette.accent,
-                                          ),
-                                        ),
-                                      )
-                                    : Icon(
-                                        Icons.fitness_center,
-                                        color: palette.accent,
-                                      ),
+                                secondary: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: ExerciseMuscleMap.fromExercise(ex),
+                                  ),
+                                ),
                                 activeColor: palette.accent,
                                 checkColor: palette.background,
                                 contentPadding: const EdgeInsets.symmetric(
