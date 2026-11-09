@@ -69,7 +69,7 @@ flowchart TB
         BMS["BodyMeasurementService"]
         WLS["WeightLogService"]
         ACH["AchievementService<br/>XP · levels"]
-        AI["GeminiClient · RecoveryAiService<br/>TipOfTheDayService"]
+        AI["GeminiClient · RecoveryAiService<br/>TipOfTheDayService · ExerciseGuideService"]
         PLAN["LocalPlanService · PlanShareService<br/>weekly_schedule"]
         EX["ExerciseCacheService"]
         STEP["StepCounterService"]
@@ -128,7 +128,7 @@ sequenceDiagram
     M->>Env: load .env (bundled asset)
     M->>H: Hive.initFlutter()
     M->>S: Supabase.initialize(url, anonKey) + open config/profile/weight boxes
-    M->>Svc: init LocalPlan · ExerciseCache · WorkoutProgress · DailyTracking<br/>MuscleRecovery · BodyMeasurement · WeightLog
+    M->>Svc: init LocalPlan · ExerciseCache · ExerciseGuide · WorkoutProgress<br/>DailyTracking · MuscleRecovery · BodyMeasurement · WeightLog
     M->>Clean: run(): delete sample data left by old dev builds
     M->>Svc: init TipOfTheDay · ChallengeClaim
     M->>A: init(): load cached catalog, evaluate(announce: false)
@@ -262,7 +262,7 @@ erDiagram
 
 | API | Client | How it's called |
 |---|---|---|
-| **Gemini** `gemini-flash-latest:generateContent` | `GeminiClient.generateJson` (tips, recovery) and `AiChatPage._callGemini` (chat) | REST with an `X-goog-api-key` header. Structured calls send `system_instruction` plus `generationConfig.responseMimeType = application/json` and a `responseSchema`. There are up to 3 attempts with linear back-off on **HTTP 503** and a 30 s timeout. |
+| **Gemini** `gemini-flash-latest:generateContent` | `GeminiClient.generateJson` (tips, recovery, exercise guides) and `GeminiClient.generate` (the multi-turn chat) | REST with an `X-goog-api-key` header. Structured calls send `system_instruction` plus `generationConfig.responseMimeType = application/json` and a `responseSchema`. There are up to 3 attempts with linear back-off on **HTTP 503** and a 30 s timeout; any other failure throws `GeminiHttpError`, whose `keyRejected` (HTTP 400/401/403) lets screens say the key needs replacing. "Thought" parts of a reply are skipped. |
 | **Open Food Facts** | `add_meal_page.dart` | `cgi/search.pl` for text search and `api/v0/product/{barcode}.json` for scans, with `&lc=<lang>&cc=<country>` taken from the device locale. Nutrients are read per 100 g (`proteins_100g`, `carbohydrates_100g`, `fat_100g`, energy). |
 | **wger** `https://wger.de/api/v2` | `ExerciseCacheService` | Paginated (`limit=200`) exercise info with muscles, secondary muscles, equipment and images. The result is cached in the `exercises_cache` box with a **7-day TTL** and a **cache version** (bumped to invalidate). Opening the tab triggers a stale-only refresh. |
 
@@ -279,7 +279,8 @@ erDiagram
 | `weight_history` | WeightLogService | Weigh-ins per user id (`local` when signed out), one per day. |
 | `workout_progress` | WorkoutProgressService | In-progress inputs per plan and day, used for autosave and resume. |
 | `custom_plans` | LocalPlanService | The user's own plans, plus the Supabase row id once synced. |
-| `exercises_cache` | ExerciseCacheService | wger exercises, timestamps, cache version and the visible-exercise list. |
+| `exercises_cache` | ExerciseCacheService | wger exercises, timestamps, cache version (4: instructions keep their paragraph breaks) and the visible-exercise list. |
+| `exercise_guides` | ExerciseGuideService | The user's exercise notes (`note:<key>`) and the guides the coach wrote (`coach:<key>` → `steps`, `avoid`, `savedAt`). Keys come from `ExerciseGuides.storageKeyFor`, so every name of one exercise shares them. |
 | `achievements`, `achievement_catalog`, `level_progress`, `xp_claims` | Achievement / ChallengeClaim | Unlocks (id → date), the cached catalog, the last announced level and claimed challenge XP. |
 | `chat_sessions` | ChatSessionService | AI chat sessions and their messages. |
 | `tip_of_the_day` | TipOfTheDayService | One generated tip per tracking day. |
@@ -559,7 +560,31 @@ The wger exercises are cached for 7 days. A PIN-protected admin screen chooses w
 - Wide boxes show front and back. Squarish ones show the side with more primary muscles and zoom into the upper or lower half of the body, so the muscles stay readable at 44–60 px.
 - Exercises with no muscles (runs, walks, warm-ups) get a cardio or dumbbell card.
 - Coloured SVGs are cached per muscle combination and theme, so a long list only builds a handful.
-- The exercise details pop-up and the live-training info sheet show the wger photo as a form reference when there is one, with its CC BY-SA credit, and fall back to the muscle map. Plan exercises now save the photo's full address; older saves kept only the file name, which can't be resolved.
+- The exercise details pop-up and the exercise info sheet show the wger photo as a form reference when there is one, with its CC BY-SA credit, and fall back to the muscle map (`ExercisePicture`). Plan exercises now save the photo's full address; older saves kept only the file name, which can't be resolved.
+
+**Form guides and notes** (`exercise_guides.dart`, `exercise_guide_data.dart`, `ExerciseGuideService`, `SharedWidgets/exercise_info_sheet.dart`). Tapping an exercise in the plan overview or on the live-training card opens `ExerciseInfoSheet`: picture, sets, main muscles, how to do it and the user's note. The day editor's details pop-up embeds the same `ExerciseGuideSection`.
+
+```mermaid
+flowchart LR
+    N["exercise map<br/>name · instructions · notes"] --> B{"hand-written guide?<br/>name, alias or plan-step pattern"}
+    B -->|yes| G["numbered steps + Watch out for"]
+    B -->|no| O{"text saved with it?<br/>instructions · description · notes"}
+    O -->|yes| L["wger / plan text"]
+    O -->|no| C{"coach guide saved<br/>on the device?"}
+    C -->|yes| G
+    C -->|no| W{"wger library match<br/>by name?"}
+    W -->|yes| L
+    W -->|no| A["Ask the coach button"]
+    A -->|Gemini JSON| G
+```
+
+- **Hand-written guides:** 107 entries in `kGuideEntries` cover every exercise in `kSuggestedPlans` plus the names the AI coach uses most. Each has 3–5 steps (setup first) and 1–3 common mistakes. `kPatternGuides` covers plan steps written as sentences: warm-up, cool-down, run/walk intervals, continuous runs, zone 2, light cardio and "× 3 rounds". Exact names are checked before the patterns, so "Walking Lunges" gets the lunge guide, not a walking one.
+- **Names:** `splitExerciseName` separates the prescription the built-in plans write into the name ("Bench Press 4×5", "Jump Squats 40 s / 20 s rest"). The plan overview shows the clean name with the prescription underneath. `exerciseGuideKey` lower-cases the name and drops the prescription, brackets, sides and plurals. It also spells out DB/BB/KB and joins spellings like push-ups/pushups, so "Incline DB Press 3×8" and "Incline Dumbbell Presses" share a key.
+- **Library match:** library exercises carry wger's description in `instructions`. `ExerciseCacheService.stripHtml` keeps paragraphs and list items as separate lines; cache version 4 refetches once to pick that up. Other names are matched against the cached library: an exact key first, then the closest name containing all of the name's words with at most two extra words, longest text on a tie. One-word names only match exactly. The sheet names the library exercise when the match wasn't exact.
+- **Coach:** `askCoach` sends the clean name through `GeminiClient.generateJson` with a schema of `known`, `steps[]` and `avoid[]`. It keeps at most 6 steps and 4 mistakes and needs at least 2 steps. It saves the result in the `exercise_guides` box, so each exercise is asked about once; simultaneous taps share one request. Errors are shown in place: unknown exercise, rejected key, missing key, busy model or offline.
+- **Notes:** up to 300 characters per exercise, stored under the same key, so a note follows the exercise into every plan and between its names (aliases of a hand-written guide share it). The live-training card shows the note in a pill, or "Form guide" when there's none. The plan overview shows it under the exercise.
+- **Credits:** wger text is credited "From the wger exercise library (CC BY-SA)". Coach text says it was written by Corely AI. Hand-written guides need no credit.
+- Reads tolerate the box not being open (screens rendered without the full startup simply show no notes); writes require `ExerciseGuideService.init()`.
 
 ### 10.7 Weight log
 
@@ -586,7 +611,7 @@ flutter analyze
 flutter test
 ```
 
-There are **136 tests** across 20 files, and all of them pass.
+There are **165 tests** across 23 files, and all of them pass.
 
 | Area | Files |
 |---|---|
@@ -605,6 +630,9 @@ There are **136 tests** across 20 files, and all of them pass.
 | Nutrition targets, logging a suggested meal | `nutrition_test.dart` |
 | Plan covers, old image paths, offline Workout tab | `plan_covers_test.dart` |
 | Exercise muscle maps, exercise photo addresses | `exercise_muscle_map_test.dart` |
+| Form guides: built-in plan coverage, guide shape, alias clashes, name matching, plan steps | `exercise_guides_test.dart` |
+| Guide choice, library match by name, coach (one request, saved, failures), notes, wger HTML | `exercise_guide_service_test.dart` |
+| Exercise info sheet, Ask the coach, adding and deleting a note | `exercise_info_sheet_test.dart` |
 
 **Techniques**
 
@@ -633,6 +661,7 @@ There are **136 tests** across 20 files, and all of them pass.
 - **Tune a model:** each model file starts with its constants, such as `kTargetLow`/`kTargetHigh`, `_rirWeight`, `kBalancedBand`, the strength standards, and `kAsymmetryThreshold` and `kShrinkageWeeks`. The unit tests pin the behaviour.
 - **Add a muscle region:** add a `MuscleGroup` with its SVG element ids. The silhouette test checks that every id exists in both the front and back SVGs.
 - **Add a curated plan:** add an entry to `kSuggestedPlans` and run `SupabaseService.seedSuggestedPlansToDb()`, or insert a row into `workout_plans`.
+- **Add a form guide:** add a `GuideEntry` to `kGuideEntries` with the exercise's name, its other names, 3–5 steps and 1–3 mistakes. The tests check the shape, that no name points at two guides, and that every exercise in `kSuggestedPlans` has a guide, so a new built-in plan fails the tests until its exercises are covered.
 
 ---
 

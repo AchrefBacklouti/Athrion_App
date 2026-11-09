@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_info_sheet.dart';
 import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/main_app/workout/start_train.dart';
+import 'package:main_build/data/exercise_guides.dart';
 import 'package:main_build/data/workout_plans.dart';
 import 'package:main_build/data/workout_progress_service.dart';
 import 'package:main_build/data/daily_tracking_service.dart';
@@ -372,49 +373,107 @@ class _PlayPlanPageState extends State<PlayPlanPage> {
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, exerciseIndex) {
                       final exercise = exercises[exerciseIndex];
-                      final exerciseName =
+                      final rawName =
                           (exercise['name']?.toString() ?? 'Exercise').trim();
-                      final prescribedSets =
-                          exercise['sets']?.toString() ?? '-';
-                      final prescribedReps =
-                          exercise['reps']?.toString() ?? '-';
-                      return Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: palette.surface,
+                      // Built-in plans write the sets into the name
+                      // ("Bench Press 4×5"); AI and custom plans store them.
+                      final split = splitExerciseName(rawName);
+                      final sets = exercise['sets']?.toString() ?? '';
+                      final reps = exercise['reps']?.toString() ?? '';
+                      final prescription = sets.isNotEmpty && reps.isNotEmpty
+                          // "3 × 30 sec" for timed work, "3 sets × 10 reps" otherwise.
+                          ? (RegExp('[a-zA-Z]').hasMatch(reps)
+                                ? '$sets × $reps'
+                                : '$sets sets × $reps reps')
+                          : split.prescription;
+                      return Material(
+                        color: palette.surface,
+                        shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: palette.border),
+                          side: BorderSide(color: palette.border),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => showExerciseInfoSheet(context, exercise),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 _ExerciseThumb(exercise: exercise),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 12),
                                 Expanded(
-                                  child: Text(
-                                    exerciseName,
-                                    style: TextStyle(
-                                      color: palette.textPrimary,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        split.name,
+                                        style: TextStyle(
+                                          color: palette.textPrimary,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (prescription != null) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          prescription,
+                                          style: TextStyle(
+                                            color: palette.textSecondary,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                      ExerciseNoteBuilder(
+                                        name: rawName,
+                                        builder: (context, note) => note.isEmpty
+                                            ? const SizedBox.shrink()
+                                            : Padding(
+                                                padding: const EdgeInsets.only(
+                                                  top: 6,
+                                                ),
+                                                child: Row(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .sticky_note_2_outlined,
+                                                      size: 14,
+                                                      color: palette.accent,
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Expanded(
+                                                      child: Text(
+                                                        note,
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          color: palette
+                                                              .textSecondary,
+                                                          fontSize: 12.5,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 20,
+                                  color: palette.textMuted,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              '$prescribedSets sets x $prescribedReps reps',
-                              style: TextStyle(
-                                color: palette.textSecondary,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       );
                     },
@@ -485,26 +544,13 @@ class _ExerciseThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final map = ExerciseMuscleMap.fromMap(exercise);
-    final imagePath = exercise['imagePath']?.toString() ?? '';
-    final imageAsset = exercise['imageAsset']?.toString() ?? '';
-    final Widget child = imagePath.isNotEmpty
-        ? Image.file(
-            File(imagePath),
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => map,
-          )
-        : imageAsset.isNotEmpty
-        ? Image.asset(
-            imageAsset,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => map,
-          )
-        : map;
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: SizedBox(width: 44, height: 44, child: child),
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: ExercisePicture(exercise: exercise),
+      ),
     );
   }
 }

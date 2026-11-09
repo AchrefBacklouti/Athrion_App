@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:main_build/Models/exercise.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_info_sheet.dart';
 import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/main_app/workout/exercise_visibility_page.dart';
 import 'package:main_build/Views/main_app/workout/widgets/filter_widgets.dart';
@@ -211,49 +212,11 @@ class _EditDayPageState extends State<EditDayPage> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                if (exercise.instructions.isNotEmpty) ...[
-                  Text(
-                    "Instructions",
-                    style: TextStyle(
-                      color: palette.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: exercise.instructions
-                        .map(
-                          (step) => Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '\u2022 ',
-                                  style: TextStyle(
-                                    color: palette.textSecondary,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    step,
-                                    style: TextStyle(
-                                      color: palette.textSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
+                // How to do it (hand-written guide, else the library's
+                // text, else the coach) and the user's notes.
+                ExerciseGuideSection(exercise: exercise.toJson()),
+                const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(

@@ -12,6 +12,7 @@ import 'package:main_build/Views/auth/signup_page.dart';
 import 'package:main_build/Views/main_app/home_page.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/data/exercise_cache_service.dart';
+import 'package:main_build/data/exercise_guide_service.dart';
 import 'package:main_build/data/workout_progress_service.dart';
 import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/data/supabase_service.dart';
@@ -33,6 +34,7 @@ void main() async {
   await SupabaseService.initialize(); // opens Supabase + app_config Hive box
   await LocalPlanService.init();
   await ExerciseCacheService.init();
+  await ExerciseGuideService.init();
   await WorkoutProgressService.init();
   await DailyTrackingService.init();
   await MuscleRecoveryService.init();

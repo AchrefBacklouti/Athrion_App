@@ -12,7 +12,8 @@ class ExerciseCacheService {
   static const String _cacheSourceKey = 'cache_source';
   static const String _visibleExerciseIdsKey = 'visible_exercise_ids';
   static const String _adminPinKey = 'admin_pin';
-  static const int _cacheVersion = 3;
+  // 4: instructions keep their paragraph breaks.
+  static const int _cacheVersion = 4;
   static const String _cacheSource = 'wger';
   static const String _defaultAdminPin = '2468';
   static const String _wgerBaseUrl = 'https://wger.de/api/v2';
@@ -86,6 +87,19 @@ class ExerciseCacheService {
     return box.containsKey(_exercisesKey);
   }
 
+  /// Every exercise saved on the device, older cache formats included,
+  /// without going to the network or applying the visible-list filter.
+  /// Empty when the library hasn't been downloaded yet.
+  static List<Exercise> cachedExercises() {
+    if (!Hive.isBoxOpen(_exercisesBoxName)) return const [];
+    return _loadFromCache(Hive.box(_exercisesBoxName), allowLegacy: true);
+  }
+
+  /// Saves [exercises] (in the cache's JSON form) as the library.
+  @visibleForTesting
+  static Future<void> saveForTesting(List<Map<String, dynamic>> exercises) =>
+      _saveToCache(Hive.box(_exercisesBoxName), exercises);
+
   /// Returns true when local cache exists but is older than [ttl].
   static bool isCacheStale({Duration ttl = _defaultCacheTtl}) {
     if (!hasCachedExercises()) return true;
@@ -102,6 +116,7 @@ class ExerciseCacheService {
 
   /// Get last update time
   static DateTime? getLastUpdateTime() {
+    if (!Hive.isBoxOpen(_exercisesBoxName)) return null;
     final box = Hive.box(_exercisesBoxName);
     final lastUpdate = box.get(_lastUpdateKey) as String?;
     if (lastUpdate != null) {
@@ -267,7 +282,7 @@ class ExerciseCacheService {
     final name = _readString(translation['name']).isNotEmpty
         ? _readString(translation['name'])
         : _readString(raw['name']);
-    final description = _stripHtml(
+    final description = stripHtml(
       _readString(translation['description']).isNotEmpty
           ? _readString(translation['description'])
           : _readString(raw['description']),
@@ -370,15 +385,32 @@ class ExerciseCacheService {
     return value.toString().trim();
   }
 
-  static String _stripHtml(String input) {
+  /// wger descriptions are HTML. Paragraphs and list items become separate
+  /// lines (the exercise's instructions); other tags and entities go.
+  @visibleForTesting
+  static String stripHtml(String input) {
     if (input.isEmpty) return '';
-    final withoutTags = input.replaceAll(RegExp(r'<[^>]*>'), ' ');
-    final normalized = withoutTags
+    final withBreaks = input.replaceAll(
+      RegExp(r'<\s*(br|/p|/li|/h\d|/div)\s*/?>', caseSensitive: false),
+      '\n',
+    );
+    final withoutTags = withBreaks.replaceAll(RegExp(r'<[^>]*>'), ' ');
+    final decoded = withoutTags
         .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
         .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'");
-    return normalized.replaceAll(RegExp(r'\s+'), ' ').trim();
+        .replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAllMapped(
+          RegExp(r'&#(\d+);'),
+          (m) => String.fromCharCode(int.parse(m.group(1)!)),
+        )
+        .replaceAll('&amp;', '&');
+    return decoded
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((line) => line.isNotEmpty)
+        .join('\n');
   }
 
   static List<Exercise> _applyListFilters(

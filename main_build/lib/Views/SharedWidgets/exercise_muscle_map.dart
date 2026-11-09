@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -57,6 +59,44 @@ String? exercisePhotoUrl(Map<String, dynamic> exercise) {
     if (url.startsWith('https://') || url.startsWith('http://')) return url;
   }
   return null;
+}
+
+/// A plan exercise's picture: the photo the user attached (`imagePath` or
+/// `imageAsset`), otherwise its muscle map. With [showPhoto] (detail views),
+/// the library photo comes before the muscle map, as a form reference.
+class ExercisePicture extends StatelessWidget {
+  const ExercisePicture({
+    super.key,
+    required this.exercise,
+    this.showPhoto = false,
+  });
+
+  final Map<String, dynamic> exercise;
+  final bool showPhoto;
+
+  @override
+  Widget build(BuildContext context) {
+    final map = ExerciseMuscleMap.fromMap(exercise);
+    final imagePath = exercise['imagePath']?.toString() ?? '';
+    if (imagePath.isNotEmpty) {
+      return Image.file(
+        File(imagePath),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => map,
+      );
+    }
+    final imageAsset = exercise['imageAsset']?.toString() ?? '';
+    if (imageAsset.isNotEmpty) {
+      return Image.asset(
+        imageAsset,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => map,
+      );
+    }
+    final photo = showPhoto ? exercisePhotoUrl(exercise) : null;
+    if (photo != null) return ExercisePhoto(url: photo, fallback: map);
+    return map;
+  }
 }
 
 /// An exercise's library photo with its credit (wger photos are CC BY-SA).

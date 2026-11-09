@@ -35,12 +35,13 @@ Most fitness apps stop at "you lifted 80 kg today". Athrion goes further:
 
 The Athrion coach is a friendly robot. It floats as a bubble over every main page (drag it wherever it's out of your way), greets you in the AI chat, cheers you on in the food search and sits behind every AI feature in the app.
 
-It's powered by **Google Gemini** and does four jobs:
+It's powered by **Google Gemini** and does five jobs:
 
 1. **Chats** about training, technique, nutrition and recovery, and politely refuses anything off-topic.
 2. **Writes complete workout plans** tailored to your goal, age, bodyweight and training days. You can save a plan and start it straight away.
 3. **Recommends** a plan from the curated library, ranked against your goal and experience, and rewrites it on request.
 4. **Adjusts your recovery** after a daily check-in about sleep, alcohol, stress and soreness, and writes a fresh **tip of the day** from your own data.
+5. **Explains any exercise** the app has no guide for yet: one tap writes a short how-to that stays on your phone.
 
 The AI is always *advisory and bounded*. Recovery, balance and volume are computed by deterministic models; the AI can nudge recovery by at most ±20 points and never overrides the maths.
 
@@ -89,7 +90,9 @@ The Workout page is where you choose *what* to train and then *do* it.
 | **Live training mode** | Step through each exercise logging reps, weight and **RPE** per set, tick sets as done, add sets, and see a summary with what you improved. Progress autosaves, so you can leave mid-session and resume later. Every finished workout feeds the graphs, the body models and your XP. |
 | **RPE guide** | A built-in explainer (tap the ⓘ next to RPE) keeps effort ratings consistent, because bad RPE input is the biggest source of noise. |
 | **Exercise library** | Hundreds of exercises from the open [wger](https://wger.de) database with primary and secondary muscles, equipment and photos. Filter by body part and equipment; the library is cached on-device for a week. |
-| **Muscle maps** | Every exercise is pictured as a small body map with the muscles it trains lit up: main muscles bright, helpers dimmer. It works for every exercise, offline, and tells you at a glance what a movement hits. Tap an exercise for its photo as a form reference, when one exists. |
+| **Muscle maps** | Every exercise is pictured as a small body map with the muscles it trains lit up: main muscles bright, helpers dimmer. It works for every exercise, offline, and tells you at a glance what a movement hits. An exercise's info sheet adds its photo as a form reference, when one exists. |
+| **Form guides** | Tap any exercise (in the plan overview, during training or in the plan builder) to see how to do it: numbered steps and the usual mistakes to watch out for. Every exercise in the built-in programmes has a hand-written guide, as do the ones the coach suggests most. Library exercises fall back to wger's own description, and for anything else **Ask the coach** writes a guide in a few seconds and keeps it on your phone. |
+| **Exercise notes** | Write your own cues for any exercise, like seat height, grip or "pause on the chest". A note follows the exercise into every plan and shows on the exercise card while you train. |
 | **Supplements guide** | Info cards for whey, casein, creatine, BCAAs, pre-workout, omega-3, multivitamins and caffeine. |
 
 #### Let the coach build it for you
@@ -242,7 +245,7 @@ flowchart LR
     subgraph Cloud["☁️ Cloud"]
         Auth["Supabase Auth"]
         PG[("Supabase Postgres<br/>profiles · plans · achievements")]
-        Gemini["Google Gemini<br/>chat · tips · recovery"]
+        Gemini["Google Gemini<br/>chat · tips · recovery · form guides"]
         OFF["Open Food Facts"]
         Wger["wger exercise DB"]
     end
@@ -277,7 +280,7 @@ The full architecture, every algorithm with its formulas, the database schema an
 | Exercise data | wger REST API |
 | Device features | `pedometer`, `permission_handler`, `mobile_scanner`, `speech_to_text`, `image_picker` |
 | Rendering | `flutter_svg` + `xml` (live-coloured anatomy SVGs), custom `CustomPainter` charts |
-| Tests | `flutter_test`: 136 unit and widget tests |
+| Tests | `flutter_test`: 165 unit and widget tests |
 
 ---
 
@@ -360,7 +363,7 @@ Corely_App/
 
 ## 🙏 Credits
 
-- Exercise data and photos from **[wger](https://wger.de)** (CC-BY-SA).
+- Exercise data, photos and descriptions from **[wger](https://wger.de)** (CC-BY-SA).
 - Food data from **[Open Food Facts](https://world.openfoodfacts.org)** (Open Database License).
 - AI by **Google Gemini**. Backend by **Supabase**.
 

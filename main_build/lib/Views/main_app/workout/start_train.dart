@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:main_build/Theme/app_theme.dart';
+import 'package:main_build/Views/SharedWidgets/exercise_info_sheet.dart';
 import 'package:main_build/Views/SharedWidgets/exercise_muscle_map.dart';
 import 'package:main_build/Views/SharedWidgets/rpe_info_sheet.dart';
 
@@ -78,28 +78,6 @@ class _StartTrainPageState extends State<StartTrainPage> {
 
   String get _exerciseName {
     return (_exercise['name']?.toString() ?? 'Exercise').trim();
-  }
-
-  String get _exerciseDescription {
-    final raw =
-        _exercise['description'] ??
-        _exercise['instructions'] ??
-        _exercise['instruction'] ??
-        _exercise['notes'];
-
-    if (raw is String && raw.trim().isNotEmpty) {
-      return raw.trim();
-    }
-
-    if (raw is List && raw.isNotEmpty) {
-      return raw
-          .where((e) => e != null)
-          .map((e) => e.toString().trim())
-          .where((e) => e.isNotEmpty)
-          .join('\n');
-    }
-
-    return 'No description available for this exercise yet.';
   }
 
   void _startSessionTimer() {
@@ -555,107 +533,7 @@ class _StartTrainPageState extends State<StartTrainPage> {
     return proceed == true;
   }
 
-  Future<void> _showExerciseInfo() async {
-    final palette = _workoutPalette(context);
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return Container(
-          margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.82,
-          ),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: palette.border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.54),
-                blurRadius: 18,
-                offset: Offset(0, -2),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(18),
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 250,
-                        child: _ExerciseImage(
-                          exercise: _exercise,
-                          showPhoto: true,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _exerciseName,
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _exerciseDescription,
-                            style: TextStyle(
-                              color: palette.textSecondary,
-                              fontSize: 14,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                top: 10,
-                right: 10,
-                child: InkWell(
-                  onTap: () => Navigator.pop(sheetContext),
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Icon(
-                      Icons.close,
-                      color: palette.textPrimary,
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Future<void> _showExerciseInfo() => showExerciseInfoSheet(context, _exercise);
 
   /// Leaves the session and always hands the inputs back to be saved: a
   /// finished workout is recorded, an unfinished one is kept to resume.
@@ -768,7 +646,22 @@ class _StartTrainPageState extends State<StartTrainPage> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _ExerciseImage(exercise: _exercise),
+                      ExercisePicture(exercise: _exercise),
+                      // The user's note when there is one (it's what they
+                      // wanted to remember mid-set), else the way to the
+                      // form guide.
+                      Positioned(
+                        left: 12,
+                        bottom: 12,
+                        right: 12,
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: ExerciseNoteBuilder(
+                            name: _exerciseName,
+                            builder: (context, note) => _CardPill(note: note),
+                          ),
+                        ),
+                      ),
                       Positioned(
                         top: 12,
                         right: 12,
@@ -1047,37 +940,46 @@ class _RepLine {
   }
 }
 
-/// A photo the user attached to the exercise, otherwise its muscle map.
-/// With [showPhoto] (the info sheet), the exercise's library photo comes
-/// before the muscle map, as a form reference.
-class _ExerciseImage extends StatelessWidget {
-  final Map<String, dynamic> exercise;
-  final bool showPhoto;
+/// The pill on the exercise card: the user's note, or "Form guide".
+class _CardPill extends StatelessWidget {
+  final String note;
 
-  const _ExerciseImage({required this.exercise, this.showPhoto = false});
+  const _CardPill({required this.note});
 
   @override
   Widget build(BuildContext context) {
-    final map = ExerciseMuscleMap.fromMap(exercise);
-    final imagePath = exercise['imagePath']?.toString() ?? '';
-    if (imagePath.isNotEmpty) {
-      return Image.file(
-        File(imagePath),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => map,
-      );
-    }
-    final imageAsset = exercise['imageAsset']?.toString() ?? '';
-    if (imageAsset.isNotEmpty) {
-      return Image.asset(
-        imageAsset,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => map,
-      );
-    }
-    final photo = showPhoto ? exercisePhotoUrl(exercise) : null;
-    if (photo != null) return ExercisePhoto(url: photo, fallback: map);
-    return map;
+    final hasNote = note.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            hasNote ? Icons.sticky_note_2_outlined : Icons.menu_book_rounded,
+            size: 15,
+            color: Colors.white,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              hasNote ? note : 'Form guide',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:main_build/Theme/app_theme.dart';
-import 'package:main_build/config/app_environment.dart';
 import 'package:main_build/Views/main_app/chat_history_page.dart';
 import 'package:main_build/Views/main_app/workout/plan_detail_sheet.dart';
 import 'package:main_build/data/chat_session_service.dart';
+import 'package:main_build/data/gemini_client.dart';
 import 'package:main_build/data/local_plan_service.dart';
 import 'package:main_build/Views/SharedWidgets/training_days_picker.dart';
 import 'package:main_build/data/supabase_service.dart';
@@ -62,7 +60,6 @@ class _AiChatPageState extends State<AiChatPage> {
   List<WorkoutPlan> _recommendationPlans = [];
   int _recommendationIndex = 0;
 
-  static String get _apiKey => AppEnvironment.require('GEMINI_API_KEY');
   static const _baseSystemPrompt =
       'You are Corely AI, a personal gym trainer and fitness buddy. '
       'You talk like a knowledgeable friend at the gym — casual, motivating, and straight to the point. '
@@ -236,56 +233,17 @@ class _AiChatPageState extends State<AiChatPage> {
         .toList();
   }
 
-  Future<String> _callGemini({String? extra}) async {
-    final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+  Future<String> _callGemini({String? extra}) {
+    return GeminiClient.generate(
+      system: extra != null ? '$_systemPrompt\n\n$extra' : _systemPrompt,
+      contents: _buildContents(),
     );
-    final systemText = extra != null
-        ? '$_systemPrompt\n\n$extra'
-        : _systemPrompt;
-    final body = jsonEncode({
-      'system_instruction': {
-        'parts': [
-          {'text': systemText},
-        ],
-      },
-      'contents': _buildContents(),
-    });
-
-    // Retry up to 3 times on 503 (model overloaded) with back-off
-    http.Response? lastResponse;
-    for (var attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) {
-        await Future.delayed(Duration(seconds: attempt * 2));
-      }
-      lastResponse = await http
-          .post(
-            url,
-            headers: {
-              'Content-Type': 'application/json',
-              'X-goog-api-key': _apiKey,
-            },
-            body: body,
-          )
-          .timeout(const Duration(seconds: 30));
-
-      if (lastResponse.statusCode == 200) {
-        final json = jsonDecode(lastResponse.body) as Map<String, dynamic>;
-        final candidates = json['candidates'] as List<dynamic>;
-        final content = candidates[0]['content'] as Map<String, dynamic>;
-        final parts = content['parts'] as List<dynamic>;
-        return parts[0]['text'] as String;
-      }
-      if (lastResponse.statusCode != 503) break;
-    }
-    throw _GeminiHttpError(lastResponse?.statusCode);
   }
 
   /// What to tell the user when a Gemini call fails. A rejected key
   /// (400/401/403) won't fix itself by waiting, so say so.
   static String _aiErrorText(Object error) {
-    final status = error is _GeminiHttpError ? error.statusCode : null;
-    if (status == 400 || status == 401 || status == 403) {
+    if (error is GeminiHttpError && error.keyRejected) {
       return "Corely AI can't connect right now: the AI service rejected the "
           "app's API key. The app needs a new Gemini key.";
     }
@@ -852,15 +810,6 @@ class _AiChatPageState extends State<AiChatPage> {
 }
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
-
-/// A non-200 reply from Gemini (after retries).
-class _GeminiHttpError implements Exception {
-  final int? statusCode;
-  const _GeminiHttpError(this.statusCode);
-
-  @override
-  String toString() => 'Gemini request failed: HTTP $statusCode';
-}
 
 class _Message {
   final String text;
